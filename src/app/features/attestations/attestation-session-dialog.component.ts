@@ -73,7 +73,7 @@ export class AttestationSessionDialogComponent {
     title: ['', [Validators.required]],
     date: ['2027-04-25', [Validators.required]],
     location: ['м. Київ, Зал «Центр»', [Validators.required]],
-    examiner: ['Олександр Москаленко (V Дан)', [Validators.required]],
+    examiner: ['Сергій Герасименко (V Дан)', [Validators.required]],
     status: this.fb.control<AttestationStatus>('scheduled', [Validators.required]),
   });
 

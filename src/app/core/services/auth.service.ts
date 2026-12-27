@@ -12,7 +12,7 @@ const ACTIVE_USER_STORAGE_KEY = 'sonsukwon_active_user_v1';
 
 export const HEAD_ADMIN_USER: ActiveUser = {
   id: 'head-admin',
-  name: 'Олександр Москаленко',
+  name: 'Сергій Герасименко',
   role: 'head_admin',
   coachId: null,
   title: 'Головний адмін · V Дан',
