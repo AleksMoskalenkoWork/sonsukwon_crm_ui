@@ -417,6 +417,9 @@ export class CrmStoreService {
       return { ok: false, error: 'Для цього спортсмена вже є активна заявка на обраний турнір.' };
     }
     const user = this.auth.currentUser();
+    if (!user) {
+      return { ok: false, error: 'Необхідно увійти в систему.' };
+    }
     const newApplication: TournamentApplication = {
       id: generateId('app'),
       competitionId: payload.competitionId,
@@ -611,7 +614,7 @@ export class CrmStoreService {
       };
     }
     const now = new Date().toISOString();
-    const approver = this.auth.currentUser().name;
+    const approver = this.auth.currentUser()?.name ?? 'Головний адмін';
 
     this.updateState((state) => {
       const existingIndex = state.seasonApprovals.findIndex(

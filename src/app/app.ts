@@ -9,7 +9,7 @@ import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { Coach } from './core/models/crm.models';
 import { AuthService } from './core/services/auth.service';
@@ -44,6 +44,7 @@ interface NavItem {
 export class App {
   private readonly breakpointObserver = inject(BreakpointObserver);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly router = inject(Router);
 
   protected readonly auth = inject(AuthService);
   protected readonly store = inject(CrmStoreService);
@@ -105,5 +106,11 @@ export class App {
   protected resetDemoData(): void {
     this.store.resetDemoData();
     this.snackBar.open('Демо-дані клубу успішно відновлено.', 'OK', { duration: 2800 });
+  }
+
+  protected logout(): void {
+    this.auth.logout();
+    this.snackBar.open('Ви вийшли із системи.', 'OK', { duration: 2500 });
+    void this.router.navigate(['/login']);
   }
 }

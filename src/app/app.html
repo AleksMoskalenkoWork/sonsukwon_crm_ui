@@ -1,140 +1,148 @@
-<mat-sidenav-container class="app-container">
-  <mat-sidenav
-    class="app-sidenav"
-    [mode]="isMobile() ? 'over' : 'side'"
-    [opened]="sidenavOpen()"
-    (closedStart)="sidenavOpen.set(false)"
-    role="navigation"
-    aria-label="Головна навігація"
-  >
-    <div class="brand-block">
-      <div class="brand-emblem" aria-hidden="true">ITF</div>
-      <div class="brand-text">
-        <span class="brand-name">Сонсуквон</span>
-        <span class="brand-sub">Taekwondo ITF CRM</span>
-      </div>
-    </div>
-
-    <mat-nav-list class="nav-list">
-      @for (item of navItems; track item.route) {
-        <a
-          mat-list-item
-          class="nav-item"
-          [routerLink]="item.route"
-          routerLinkActive="nav-item-active"
-          (click)="onNavClick()"
-        >
-          <mat-icon matListItemIcon aria-hidden="true">{{ item.icon }}</mat-icon>
-          <span matListItemTitle class="nav-label">{{ item.label }}</span>
-          @if (item.badge === 'pendingApps' && store.pendingApplicationsCount() > 0) {
-            <span matListItemMeta class="nav-badge" aria-label="Заявок на розгляді">
-              {{ store.pendingApplicationsCount() }}
-            </span>
-          }
-        </a>
-      }
-    </mat-nav-list>
-
-    <div class="sidenav-footer">
-      <div class="role-summary">
-        <mat-icon aria-hidden="true">
-          {{ auth.isHeadAdmin() ? 'admin_panel_settings' : 'badge' }}
-        </mat-icon>
-        <div class="role-summary-text">
-          <span class="role-summary-name">{{ auth.currentUser().name }}</span>
-          <span class="role-summary-title">{{ auth.currentUser().title }}</span>
+@if (auth.currentUser(); as user) {
+  <mat-sidenav-container class="app-container">
+    <mat-sidenav
+      class="app-sidenav"
+      [mode]="isMobile() ? 'over' : 'side'"
+      [opened]="sidenavOpen()"
+      (closedStart)="sidenavOpen.set(false)"
+      role="navigation"
+      aria-label="Головна навігація"
+    >
+      <div class="brand-block">
+        <div class="brand-emblem" aria-hidden="true">ITF</div>
+        <div class="brand-text">
+          <span class="brand-name">Сонсуквон</span>
+          <span class="brand-sub">Taekwondo ITF CRM</span>
         </div>
       </div>
-    </div>
-  </mat-sidenav>
 
-  <mat-sidenav-content class="app-content">
-    <mat-toolbar class="top-toolbar">
-      <button
-        mat-icon-button
-        type="button"
-        (click)="toggleSidenav()"
-        aria-label="Відкрити або закрити меню"
-      >
-        <mat-icon aria-hidden="true">menu</mat-icon>
-      </button>
-
-      <div class="toolbar-brand-mobile">Сонсуквон ITF</div>
-
-      <span class="toolbar-spacer"></span>
-
-      <button
-        mat-stroked-button
-        type="button"
-        class="toolbar-chip-btn"
-        [matMenuTriggerFor]="seasonMenu"
-        aria-label="Обрати сезон"
-      >
-        <mat-icon aria-hidden="true">calendar_today</mat-icon>
-        <span>Сезон {{ store.selectedSeason() }}</span>
-      </button>
-      <mat-menu #seasonMenu="matMenu">
-        @for (season of store.seasons(); track season) {
-          <button mat-menu-item type="button" (click)="selectSeason(season)">
-            <mat-icon aria-hidden="true">
-              {{ store.selectedSeason() === season ? 'check' : 'event_note' }}
-            </mat-icon>
-            <span>{{ season }}</span>
-          </button>
+      <mat-nav-list class="nav-list">
+        @for (item of navItems; track item.route) {
+          <a
+            mat-list-item
+            class="nav-item"
+            [routerLink]="item.route"
+            routerLinkActive="nav-item-active"
+            (click)="onNavClick()"
+          >
+            <mat-icon matListItemIcon aria-hidden="true">{{ item.icon }}</mat-icon>
+            <span matListItemTitle class="nav-label">{{ item.label }}</span>
+            @if (item.badge === 'pendingApps' && store.pendingApplicationsCount() > 0) {
+              <span matListItemMeta class="nav-badge" aria-label="Заявок на розгляді">
+                {{ store.pendingApplicationsCount() }}
+              </span>
+            }
+          </a>
         }
-      </mat-menu>
+      </mat-nav-list>
 
-      <button
-        mat-flat-button
-        type="button"
-        class="role-switcher-btn"
-        [class.role-switcher-coach]="!auth.isHeadAdmin()"
-        [matMenuTriggerFor]="roleMenu"
-        aria-label="Перемкнути роль користувача"
-      >
-        <mat-icon aria-hidden="true">
-          {{ auth.isHeadAdmin() ? 'shield' : 'person' }}
-        </mat-icon>
-        <span class="role-btn-label">
-          {{ auth.isHeadAdmin() ? 'Головний адмін' : 'Тренер: ' + auth.currentUser().name }}
-        </span>
-        <mat-icon aria-hidden="true">expand_more</mat-icon>
-      </button>
-      <mat-menu #roleMenu="matMenu">
-        <button mat-menu-item type="button" (click)="switchToAdmin()">
+      <div class="sidenav-footer">
+        <div class="role-summary">
           <mat-icon aria-hidden="true">
-            {{ auth.isHeadAdmin() ? 'check_circle' : 'admin_panel_settings' }}
+            {{ auth.isHeadAdmin() ? 'admin_panel_settings' : 'badge' }}
           </mat-icon>
-          <span>Головний адмін (повний доступ)</span>
-        </button>
-        <mat-divider />
-        @for (coach of store.coaches(); track coach.id) {
-          <button mat-menu-item type="button" (click)="switchToCoach(coach)">
-            <mat-icon aria-hidden="true">
-              {{ auth.currentCoachId() === coach.id ? 'check_circle' : 'sports_martial_arts' }}
-            </mat-icon>
-            <span>Тренер: {{ coach.fullName }}</span>
-          </button>
-        }
-        <mat-divider />
-        <button mat-menu-item type="button" (click)="resetDemoData()">
-          <mat-icon aria-hidden="true">restart_alt</mat-icon>
-          <span>Скинути демо-дані</span>
-        </button>
-      </mat-menu>
-    </mat-toolbar>
-
-    @if (!auth.isHeadAdmin()) {
-      <div class="coach-mode-bar" role="status">
-        <mat-icon aria-hidden="true">lock</mat-icon>
-        <span>
-          Режим тренера ({{ auth.currentUser().name }}): внесення та редагування анкет лише власних спортсменів. Зміна поясу доступна тільки Головному адміну.
-        </span>
+          <div class="role-summary-text">
+            <span class="role-summary-name">{{ user.name }}</span>
+            <span class="role-summary-title">{{ user.title }}</span>
+          </div>
+        </div>
       </div>
-    }
+    </mat-sidenav>
 
-    <main class="main-outlet">
-      <router-outlet />
-    </main>
-  </mat-sidenav-content>
-</mat-sidenav-container>
+    <mat-sidenav-content class="app-content">
+      <mat-toolbar class="top-toolbar">
+        <button
+          mat-icon-button
+          type="button"
+          (click)="toggleSidenav()"
+          aria-label="Відкрити або закрити меню"
+        >
+          <mat-icon aria-hidden="true">menu</mat-icon>
+        </button>
+
+        <div class="toolbar-brand-mobile">Сонсуквон ITF</div>
+
+        <span class="toolbar-spacer"></span>
+
+        <button
+          mat-stroked-button
+          type="button"
+          class="toolbar-chip-btn"
+          [matMenuTriggerFor]="seasonMenu"
+          aria-label="Обрати сезон"
+        >
+          <mat-icon aria-hidden="true">calendar_today</mat-icon>
+          <span>Сезон {{ store.selectedSeason() }}</span>
+        </button>
+        <mat-menu #seasonMenu="matMenu">
+          @for (season of store.seasons(); track season) {
+            <button mat-menu-item type="button" (click)="selectSeason(season)">
+              <mat-icon aria-hidden="true">
+                {{ store.selectedSeason() === season ? 'check' : 'event_note' }}
+              </mat-icon>
+              <span>{{ season }}</span>
+            </button>
+          }
+        </mat-menu>
+
+        <button
+          mat-flat-button
+          type="button"
+          class="role-switcher-btn"
+          [class.role-switcher-coach]="!auth.isHeadAdmin()"
+          [matMenuTriggerFor]="roleMenu"
+          aria-label="Меню користувача та ролей"
+        >
+          <mat-icon aria-hidden="true">
+            {{ auth.isHeadAdmin() ? 'shield' : 'person' }}
+          </mat-icon>
+          <span class="role-btn-label">
+            {{ auth.isHeadAdmin() ? 'Головний адмін' : 'Тренер: ' + user.name }}
+          </span>
+          <mat-icon aria-hidden="true">expand_more</mat-icon>
+        </button>
+        <mat-menu #roleMenu="matMenu">
+          <button mat-menu-item type="button" (click)="switchToAdmin()">
+            <mat-icon aria-hidden="true">
+              {{ auth.isHeadAdmin() ? 'check_circle' : 'admin_panel_settings' }}
+            </mat-icon>
+            <span>Головний адмін (повний доступ)</span>
+          </button>
+          <mat-divider />
+          @for (coach of store.coaches(); track coach.id) {
+            <button mat-menu-item type="button" (click)="switchToCoach(coach)">
+              <mat-icon aria-hidden="true">
+                {{ auth.currentCoachId() === coach.id ? 'check_circle' : 'sports_martial_arts' }}
+              </mat-icon>
+              <span>Тренер: {{ coach.fullName }}</span>
+            </button>
+          }
+          <mat-divider />
+          <button mat-menu-item type="button" (click)="resetDemoData()">
+            <mat-icon aria-hidden="true">restart_alt</mat-icon>
+            <span>Скинути демо-дані</span>
+          </button>
+          <button mat-menu-item type="button" (click)="logout()">
+            <mat-icon aria-hidden="true">logout</mat-icon>
+            <span>Вийти</span>
+          </button>
+        </mat-menu>
+      </mat-toolbar>
+
+      @if (!auth.isHeadAdmin()) {
+        <div class="coach-mode-bar" role="status">
+          <mat-icon aria-hidden="true">lock</mat-icon>
+          <span>
+            Режим тренера ({{ user.name }}): внесення та редагування анкет лише власних спортсменів. Зміна поясу доступна тільки Головному адміну.
+          </span>
+        </div>
+      }
+
+      <main class="main-outlet">
+        <router-outlet />
+      </main>
+    </mat-sidenav-content>
+  </mat-sidenav-container>
+} @else {
+  <router-outlet />
+}
