@@ -61,7 +61,7 @@ interface MatrixAthleteRow {
             (selectionChange)="onGroupSelect($event.value)"
             aria-label="Оберіть навчальну групу"
           >
-            @for (group of store.trainingGroups(); track group.id) {
+            @for (group of visibleGroups(); track group.id) {
               <mat-option [value]="group.id">
                 {{ group.name }}{{ group.active ? '' : ' (архів)' }}{{ isAssigned(group) ? ' — моя' : '' }}
               </mat-option>
@@ -119,19 +119,28 @@ interface MatrixAthleteRow {
       @if (!selectedGroup()) {
         <div class="surface-card empty-state">
           <mat-icon aria-hidden="true">group_work</mat-icon>
-          <span>Спочатку створіть або оберіть навчальну групу.</span>
+          <span>Немає доступних навчальних груп для відображення.</span>
         </div>
       } @else {
         @if (!canEdit()) {
           <div class="role-notice role-notice-warn" role="status">
             <mat-icon aria-hidden="true">lock</mat-icon>
-            <span>
+            <span class="notice-text">
               @if (!selectedGroup()!.active) {
                 Група знаходиться в архіві — табель доступний лише для перегляду.
+              } @else if (isBlockedByMonthRestriction()) {
+                Проставляти присутність дозволено лише за поточний місяць ({{ currentMonthLabel }}). Інші місяці доступні лише для перегляду.
+              } @else if (!auth.activePermissions().groups.markAttendance && !auth.isHeadAdmin()) {
+                Ваша модель керування дозволяє лише перегляд журналу присутності.
               } @else {
                 Ви не закріплені за цією групою. Відмічати присутність можуть лише закріплені тренери або Головний адмін.
               }
             </span>
+            @if (isBlockedByMonthRestriction()) {
+              <button mat-stroked-button type="button" (click)="goToCurrentMonth()">
+                Повернутись до поточного місяця
+              </button>
+            }
           </div>
         }
 
@@ -178,7 +187,7 @@ interface MatrixAthleteRow {
                             type="button"
                             (click)="onToggleColumn(slot)"
                             [matTooltip]="slotTooltip(slot)"
-                            [attr.aria-label]="'Відмітити або зняти всіх на тренуванні №' + slot"
+                            [attr.aria-label]="slot + ' — відмітити або зняти всіх на тренуванні'"
                           >
                             {{ slot }}
                           </button>
@@ -210,7 +219,7 @@ interface MatrixAthleteRow {
                             [checked]="isPresent(row.athleteId, slot)"
                             [disabled]="!canEdit()"
                             (change)="onToggleCell(row.athleteId, slot, $event.checked)"
-                            [attr.aria-label]="row.fullName + ' — тренування №' + slot"
+                            [aria-label]="row.fullName + ' — тренування №' + slot"
                           />
                         </td>
                       }
@@ -223,7 +232,7 @@ interface MatrixAthleteRow {
                           min="0"
                           step="10"
                           [value]="row.resolvedAmount"
-                          [disabled]="!canEdit()"
+                          [disabled]="!canEditAmounts()"
                           (change)="onAmountChange(row.athleteId, $event)"
                           [title]="row.hasManualAmount ? 'Ручна сума (очистіть поле для авторозрахунку)' : 'Розраховано автоматично за тарифом'"
                           [attr.aria-label]="'Сума для ' + row.fullName + ' (грн)'"
@@ -284,6 +293,10 @@ interface MatrixAthleteRow {
     }
 
     .toolbar-spacer {
+      flex: 1 1 auto;
+    }
+
+    .notice-text {
       flex: 1 1 auto;
     }
 
@@ -488,25 +501,54 @@ export class AttendanceJournalComponent {
   readonly monthChange = output<string>();
 
   private readonly extraSlots = signal(0);
+  protected readonly currentMonth = formatIsoMonthLocal();
+  protected readonly currentMonthLabel = formatMonthLabelUk(this.currentMonth);
+
+  protected readonly visibleGroups = computed(() =>
+    this.store.trainingGroups().filter((group) => this.auth.canViewGroup(group)),
+  );
 
   protected readonly effectiveGroupId = computed(() => {
     const requested = this.selectedGroupId();
-    if (requested && this.store.trainingGroups().some((g) => g.id === requested)) {
+    const groups = this.visibleGroups();
+    if (requested && groups.some((g) => g.id === requested)) {
       return requested;
     }
-    return this.store.trainingGroups()[0]?.id ?? '';
+    return groups[0]?.id ?? '';
   });
 
   protected readonly selectedGroup = computed(
-    () => this.store.trainingGroups().find((group) => group.id === this.effectiveGroupId()) ?? null,
+    () => this.visibleGroups().find((group) => group.id === this.effectiveGroupId()) ?? null,
+  );
+
+  protected readonly isBlockedByMonthRestriction = computed(
+    () =>
+      this.auth.isAttendanceRestrictedToCurrentMonth() &&
+      this.selectedMonth() !== this.currentMonth &&
+      (this.auth.isHeadAdmin() || this.auth.activePermissions().groups.markAttendance),
   );
 
   protected readonly canEdit = computed(() => {
     const group = this.selectedGroup();
-    return Boolean(group && this.auth.canMarkAttendanceForGroup(group));
+    return Boolean(group && this.auth.canMarkAttendanceForGroup(group, this.selectedMonth()));
+  });
+
+  protected readonly canEditAmounts = computed(() => {
+    const group = this.selectedGroup();
+    return Boolean(group && this.auth.canEditAttendanceAmounts(group, this.selectedMonth()));
   });
 
   protected readonly monthLabel = computed(() => formatMonthLabelUk(this.selectedMonth()));
+
+  private readonly visibleAthleteIdsSet = computed(() => {
+    const set = new Set<string>();
+    for (const athlete of this.store.athletes()) {
+      if (this.auth.canViewAthleteInGroup(athlete)) {
+        set.add(athlete.id);
+      }
+    }
+    return set;
+  });
 
   private readonly monthSessions = computed(() => {
     const groupId = this.effectiveGroupId();
@@ -514,9 +556,14 @@ export class AttendanceJournalComponent {
     if (!groupId || !month) {
       return [];
     }
+    const allowedAthletes = this.visibleAthleteIdsSet();
     return this.store
       .attendanceSessions()
-      .filter((session) => session.groupId === groupId && session.month === month);
+      .filter((session) => session.groupId === groupId && session.month === month)
+      .map((session) => ({
+        ...session,
+        records: session.records.filter((rec) => allowedAthletes.has(rec.athleteId)),
+      }));
   });
 
   private readonly sessionBySlot = computed(() => {
@@ -583,7 +630,10 @@ export class AttendanceJournalComponent {
 
     const list = Array.from(athleteIds)
       .map((athleteId) => athletesMap.get(athleteId))
-      .filter((ath): ath is NonNullable<typeof ath> => ath !== undefined)
+      .filter(
+        (ath): ath is NonNullable<typeof ath> =>
+          ath !== undefined && this.auth.canViewAthleteInGroup(ath),
+      )
       .sort((a, b) => a.fullName.localeCompare(b.fullName, 'uk'));
 
     return list.map((athlete, idx) => {
@@ -666,6 +716,11 @@ export class AttendanceJournalComponent {
     }
   }
 
+  protected goToCurrentMonth(): void {
+    this.extraSlots.set(0);
+    this.monthChange.emit(this.currentMonth);
+  }
+
   protected addSlotColumn(): void {
     this.extraSlots.update((n) => n + 1);
   }
@@ -692,9 +747,9 @@ export class AttendanceJournalComponent {
     if (!group) {
       return;
     }
+    const visibleIds = this.matrixRows().map((row) => row.athleteId);
     const allChecked =
-      group.athleteIds.length > 0 &&
-      group.athleteIds.every((athleteId) => this.isPresent(athleteId, slot));
+      visibleIds.length > 0 && visibleIds.every((athleteId) => this.isPresent(athleteId, slot));
     const res = this.store.toggleAttendanceColumn(
       group.id,
       this.selectedMonth(),

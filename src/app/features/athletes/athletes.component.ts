@@ -49,10 +49,12 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
         title="База спортсменів"
         subtitle="Пояси (колір і куп/дан), вага, дата народження, статус членства та редагування профілів"
       >
-        <button mat-flat-button type="button" (click)="openCreateDialog()">
-          <mat-icon aria-hidden="true">person_add</mat-icon>
-          Додати спортсмена
-        </button>
+        @if (auth.canCreateAthlete()) {
+          <button mat-flat-button type="button" (click)="openCreateDialog()">
+            <mat-icon aria-hidden="true">person_add</mat-icon>
+            Додати спортсмена
+          </button>
+        }
       </app-page-header>
 
       <form class="filter-bar" [formGroup]="filtersForm" aria-label="Фільтри спортсменів">
@@ -66,15 +68,17 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
           />
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="filter-field">
-          <mat-label>Тренер</mat-label>
-          <mat-select formControlName="coachId">
-            <mat-option value="all">Усі тренери</mat-option>
-            @for (coach of store.coaches(); track coach.id) {
-              <mat-option [value]="coach.id">{{ coach.fullName }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
+        @if (!auth.hasOwnAthletesScopeOnly()) {
+          <mat-form-field appearance="outline" class="filter-field">
+            <mat-label>Тренер</mat-label>
+            <mat-select formControlName="coachId">
+              <mat-option value="all">Усі тренери</mat-option>
+              @for (coach of store.coaches(); track coach.id) {
+                <mat-option [value]="coach.id">{{ coach.fullName }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
 
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Пояс</mat-label>
@@ -95,7 +99,7 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
           </mat-select>
         </mat-form-field>
 
-        @if (!auth.isHeadAdmin()) {
+        @if (!auth.isHeadAdmin() && !auth.hasOwnAthletesScopeOnly()) {
           <mat-slide-toggle class="only-mine-toggle" formControlName="onlyMine">
             Тільки мої
           </mat-slide-toggle>
@@ -289,12 +293,16 @@ export class AthletesComponent {
     const coachId = f.coachId ?? 'all';
     const belt = f.beltRank ?? 'all';
     const status = f.status ?? 'all';
-    const mineOnly = !this.auth.isHeadAdmin() && Boolean(f.onlyMine);
+    const mineOnly =
+      !this.auth.isHeadAdmin() && !this.auth.hasOwnAthletesScopeOnly() && Boolean(f.onlyMine);
     const currentCoachId = this.auth.currentCoachId();
 
     return this.store
       .athletes()
       .filter((athlete) => {
+        if (!this.auth.canViewAthlete(athlete)) {
+          return false;
+        }
         if (mineOnly && athlete.coachId !== currentCoachId) {
           return false;
         }

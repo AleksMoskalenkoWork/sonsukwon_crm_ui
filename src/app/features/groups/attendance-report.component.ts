@@ -100,21 +100,23 @@ import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badg
             <mat-label>Група</mat-label>
             <mat-select [value]="groupFilter()" (selectionChange)="groupFilter.set($event.value)">
               <mat-option value="all">Усі групи</mat-option>
-              @for (group of store.trainingGroups(); track group.id) {
+              @for (group of accessibleGroups(); track group.id) {
                 <mat-option [value]="group.id">{{ group.name }}</mat-option>
               }
             </mat-select>
           </mat-form-field>
 
-          <mat-form-field appearance="outline" class="filter-field">
-            <mat-label>Тренер</mat-label>
-            <mat-select [value]="coachFilter()" (selectionChange)="coachFilter.set($event.value)">
-              <mat-option value="all">Усі тренери</mat-option>
-              @for (coach of store.coaches(); track coach.id) {
-                <mat-option [value]="coach.id">{{ coach.fullName }}</mat-option>
-              }
-            </mat-select>
-          </mat-form-field>
+          @if (!auth.hasOwnGroupsScopeOnly()) {
+            <mat-form-field appearance="outline" class="filter-field">
+              <mat-label>Тренер</mat-label>
+              <mat-select [value]="coachFilter()" (selectionChange)="coachFilter.set($event.value)">
+                <mat-option value="all">Усі тренери</mat-option>
+                @for (coach of store.coaches(); track coach.id) {
+                  <mat-option [value]="coach.id">{{ coach.fullName }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
         </div>
       </section>
 
@@ -482,25 +484,50 @@ export class AttendanceReportComponent {
     return Array.from(months).sort((a, b) => b.localeCompare(a));
   });
 
-  protected readonly filteredSessions = computed(() =>
-    filterAttendanceSessions(this.store.attendanceSessions(), this.store.trainingGroups(), {
-      month: this.monthFilter(),
-      groupId: this.groupFilter(),
-      coachId: this.coachFilter(),
-    }),
+  protected readonly accessibleGroups = computed(() =>
+    this.store.trainingGroups().filter((group) => this.auth.canViewGroup(group)),
+  );
+
+  private readonly accessibleAthletes = computed(() =>
+    this.store.athletes().filter((athlete) => this.auth.canViewAthleteInGroup(athlete)),
   );
 
   private readonly filteredGroups = computed(() =>
-    this.store.trainingGroups().filter((group) => {
-      if (this.groupFilter() !== 'all' && group.id !== this.groupFilter()) {
-        return false;
-      }
-      if (this.coachFilter() !== 'all' && !group.coachIds.includes(this.coachFilter())) {
-        return false;
-      }
-      return true;
-    }),
+    this.accessibleGroups()
+      .filter((group) => {
+        if (this.groupFilter() !== 'all' && group.id !== this.groupFilter()) {
+          return false;
+        }
+        if (this.coachFilter() !== 'all' && !group.coachIds.includes(this.coachFilter())) {
+          return false;
+        }
+        return true;
+      })
+      .map((group) => ({
+        ...group,
+        athleteIds: group.athleteIds.filter((id) => {
+          const ath = this.store.getAthleteById(id);
+          return Boolean(ath && this.auth.canViewAthleteInGroup(ath));
+        }),
+      })),
   );
+
+  protected readonly filteredSessions = computed(() => {
+    const allowedGroupIds = new Set(this.filteredGroups().map((g) => g.id));
+    const allowedAthleteIds = new Set(this.accessibleAthletes().map((a) => a.id));
+    const scopedSessions = this.store
+      .attendanceSessions()
+      .filter((session) => allowedGroupIds.has(session.groupId))
+      .map((session) => ({
+        ...session,
+        records: session.records.filter((rec) => allowedAthleteIds.has(rec.athleteId)),
+      }));
+    return filterAttendanceSessions(scopedSessions, this.filteredGroups(), {
+      month: this.monthFilter(),
+      groupId: this.groupFilter(),
+      coachId: this.coachFilter(),
+    });
+  });
 
   protected readonly overall = computed(() =>
     computeOverallAttendanceSummary(
@@ -534,7 +561,7 @@ export class AttendanceReportComponent {
 
   protected readonly athleteRows = computed(() =>
     computeAthleteAttendanceReport(
-      this.store.athletes(),
+      this.accessibleAthletes(),
       this.filteredGroups(),
       this.filteredSessions(),
       this.store.monthlyAmounts(),

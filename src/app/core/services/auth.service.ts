@@ -1,229 +1,609 @@
-import { computed, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 
 import {
   ActionResult,
   ActiveUser,
   Athlete,
-  Coach,
+  AttestationCandidate,
   TournamentApplication,
   TrainingGroup,
 } from '../models/crm.models';
+import {
+  createEmptyPermissions,
+  CrmModuleId,
+  MODULE_ROUTE_MAP,
+  RoleModel,
+  RoleModulePermissions,
+  ROUTE_DISPLAY_ORDER,
+  SEASON_MODULES,
+} from '../models/rbac.model';
+import { formatIsoMonthLocal } from '../utils/attendance.util';
+import { RbacStoreService } from './rbac-store.service';
+import { SupabaseService } from './supabase.service';
 
-const ACTIVE_USER_STORAGE_KEY = 'sonsukwon_active_user_v1';
-
-export const HEAD_ADMIN_USER: ActiveUser = {
-  id: 'head-admin',
-  name: 'Сергій Герасименко',
-  role: 'head_admin',
-  coachId: null,
-  title: 'Головний адмін · V Дан',
-};
-
-export interface DemoAccount {
+export interface UserProfile {
+  readonly id: string;
   readonly email: string;
-  readonly password: string;
-  readonly user: ActiveUser;
-  readonly description: string;
+  readonly fullName: string;
+  readonly title: string;
+  readonly isHeadAdmin: boolean;
+  readonly coachId: string | null;
+  readonly roleModelId: string | null;
+  readonly active: boolean;
 }
 
-export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
-  {
-    email: 'admin@sonsukwon.ua',
-    password: 'admin123',
-    user: HEAD_ADMIN_USER,
-    description: 'Повний доступ: тренери, пояси, атестація, турніри, рейтинг сезону',
-  },
-  {
-    email: 'kovalenko@sonsukwon.ua',
-    password: 'coach123',
-    user: {
-      id: 'user-coach-1',
-      name: 'Дмитро Коваленко',
-      role: 'coach',
-      coachId: 'coach-1',
-      title: 'Тренер · 4 Дан',
-    },
-    description: 'Лише власні спортсмени (без права змінювати пояс)',
-  },
-  {
-    email: 'savchenko@sonsukwon.ua',
-    password: 'coach123',
-    user: {
-      id: 'user-coach-2',
-      name: 'Ірина Савченко',
-      role: 'coach',
-      coachId: 'coach-2',
-      title: 'Тренер · 3 Дан',
-    },
-    description: 'Лише власні спортсмени (без права змінювати пояс)',
-  },
-  {
-    email: 'bondarenko@sonsukwon.ua',
-    password: 'coach123',
-    user: {
-      id: 'user-coach-3',
-      name: 'Максим Бондаренко',
-      role: 'coach',
-      coachId: 'coach-3',
-      title: 'Тренер · 2 Дан',
-    },
-    description: 'Лише власні спортсмени (без права змінювати пояс)',
-  },
-];
-
-function isActiveUser(value: unknown): value is ActiveUser {
-  if (
-    typeof value !== 'object' ||
-    value === null ||
-    !('id' in value) ||
-    !('name' in value) ||
-    !('role' in value) ||
-    !('coachId' in value) ||
-    !('title' in value)
-  ) {
-    return false;
-  }
-  return (
-    typeof value.id === 'string' &&
-    typeof value.name === 'string' &&
-    (value.role === 'head_admin' || value.role === 'coach') &&
-    (typeof value.coachId === 'string' || value.coachId === null) &&
-    typeof value.title === 'string'
-  );
+interface UserProfileRow {
+  id: string;
+  email: string;
+  full_name: string;
+  title: string;
+  is_head_admin: boolean;
+  coach_id: string | null;
+  role_model_id: string | null;
+  active: boolean;
 }
 
-function loadSavedUser(): ActiveUser | null {
-  try {
-    if (typeof localStorage === 'undefined') {
-      return null;
-    }
-    const raw = localStorage.getItem(ACTIVE_USER_STORAGE_KEY);
-    if (!raw) {
-      return null;
-    }
-    const parsed: unknown = JSON.parse(raw);
-    return isActiveUser(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
+function mapProfileRow(row: UserProfileRow): UserProfile {
+  return {
+    id: row.id,
+    email: row.email,
+    fullName: row.full_name,
+    title: row.title,
+    isHeadAdmin: row.is_head_admin,
+    coachId: row.coach_id,
+    roleModelId: row.role_model_id,
+    active: row.active,
+  };
 }
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly userSignal = signal<ActiveUser | null>(loadSavedUser());
+  private readonly supabase = inject(SupabaseService);
+  private readonly rbacStore = inject(RbacStoreService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  readonly currentUser = this.userSignal.asReadonly();
-  readonly isAuthenticated = computed(() => this.userSignal() !== null);
-  readonly isHeadAdmin = computed(() => this.userSignal()?.role === 'head_admin');
-  readonly currentCoachId = computed(() => this.userSignal()?.coachId ?? null);
+  private readonly profileSignal = signal<UserProfile | null>(null);
+  private readonly initializedSignal = signal(false);
+  private initPromise: Promise<void> | null = null;
 
-  login(email: string, password: string): ActionResult {
-    const normalizedEmail = email.trim().toLowerCase();
-    const match = DEMO_ACCOUNTS.find(
-      (account) =>
-        account.email.toLowerCase() === normalizedEmail && account.password === password,
+  readonly initialized = this.initializedSignal.asReadonly();
+  readonly currentAccount = computed(() => {
+    const profile = this.profileSignal();
+    if (!profile || !profile.active) {
+      return null;
+    }
+    return profile;
+  });
+
+  readonly activeRoleModel = computed<RoleModel | null>(() => {
+    const profile = this.currentAccount();
+    if (!profile || profile.isHeadAdmin || !profile.roleModelId) {
+      return null;
+    }
+    return (
+      this.rbacStore.roleModels().find((model) => model.id === profile.roleModelId) ?? null
     );
-    if (!match) {
-      return { ok: false, error: 'Невірний email або пароль.' };
-    }
-    this.setUser(match.user);
-    return { ok: true };
-  }
+  });
 
-  logout(): void {
-    this.userSignal.set(null);
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem(ACTIVE_USER_STORAGE_KEY);
+  readonly activePermissions = computed<RoleModulePermissions>(() => {
+    const model = this.activeRoleModel();
+    return model ? model.permissions : createEmptyPermissions();
+  });
+
+  readonly currentUser = computed<ActiveUser | null>(() => {
+    const profile = this.currentAccount();
+    if (!profile) {
+      return null;
+    }
+    if (profile.isHeadAdmin) {
+      return {
+        id: profile.id,
+        name: profile.fullName,
+        role: 'head_admin',
+        coachId: null,
+        title: profile.title,
+        roleModelId: null,
+        roleModelName: 'Головний адмін',
+      };
+    }
+    const model = this.activeRoleModel();
+    return {
+      id: profile.id,
+      name: profile.fullName,
+      role: profile.coachId ? 'coach' : 'staff',
+      coachId: profile.coachId,
+      title: profile.title,
+      roleModelId: model?.id ?? null,
+      roleModelName: model?.name ?? 'Без ролі',
+    };
+  });
+
+  readonly isAuthenticated = computed(() => this.currentAccount() !== null);
+  readonly isHeadAdmin = computed(() => this.currentAccount()?.isHeadAdmin === true);
+  readonly currentCoachId = computed(() => this.currentAccount()?.coachId ?? null);
+
+  constructor() {
+    const {
+      data: { subscription },
+    } = this.supabase.client.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        this.profileSignal.set(null);
+        return;
       }
-    } catch {
-      // Ignore storage errors in restricted environments.
-    }
-  }
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        void this.refreshProfile(session.user.id);
+      }
+    });
 
-  switchToHeadAdmin(): void {
-    this.setUser(HEAD_ADMIN_USER);
-  }
-
-  switchToCoach(coach: Coach): void {
-    this.setUser({
-      id: `user-${coach.id}`,
-      name: coach.fullName,
-      role: 'coach',
-      coachId: coach.id,
-      title: `Тренер · ${coach.beltRank.replace('_dan', ' Дан').replace('_gup', ' куп')}`,
+    this.destroyRef.onDestroy(() => {
+      subscription.unsubscribe();
     });
   }
 
-  canEditAthlete(athlete: Athlete): boolean {
+  ensureInitialized(): Promise<void> {
+    if (this.initializedSignal()) {
+      return Promise.resolve();
+    }
+    if (!this.initPromise) {
+      this.initPromise = this.loadInitialSession();
+    }
+    return this.initPromise;
+  }
+
+  async login(email: string, password: string): Promise<ActionResult> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const { data, error } = await this.supabase.signInWithPassword(normalizedEmail, password);
+    if (error || !data.user) {
+      return { ok: false, error: 'Невірний email або пароль.' };
+    }
+
+    const profile = await this.fetchProfile(data.user.id);
+    if (!profile || !profile.active) {
+      await this.supabase.signOut();
+      this.profileSignal.set(null);
+      return { ok: false, error: 'Обліковий запис не знайдено або деактивовано.' };
+    }
+
+    this.profileSignal.set(profile);
+    this.initializedSignal.set(true);
+    return { ok: true };
+  }
+
+  async logout(): Promise<void> {
+    this.profileSignal.set(null);
+    await this.supabase.signOut();
+  }
+
+  private async loadInitialSession(): Promise<void> {
+    try {
+      const { data, error } = await this.supabase.getSession();
+      if (error || !data.session?.user) {
+        this.profileSignal.set(null);
+        return;
+      }
+      const profile = await this.fetchProfile(data.session.user.id);
+      if (!profile || !profile.active) {
+        await this.supabase.signOut();
+        this.profileSignal.set(null);
+        return;
+      }
+      this.profileSignal.set(profile);
+    } catch {
+      this.profileSignal.set(null);
+    } finally {
+      this.initializedSignal.set(true);
+    }
+  }
+
+  private async refreshProfile(userId: string): Promise<void> {
+    const profile = await this.fetchProfile(userId);
+    if (!profile || !profile.active) {
+      this.profileSignal.set(null);
+      return;
+    }
+    this.profileSignal.set(profile);
+  }
+
+  private async fetchProfile(userId: string): Promise<UserProfile | null> {
+    const { data, error } = await this.supabase.client
+      .from('user_profiles')
+      .select('id, email, full_name, title, is_head_admin, coach_id, role_model_id, active')
+      .eq('id', userId)
+      .maybeSingle<UserProfileRow>();
+
+    if (error || !data) {
+      return null;
+    }
+    return mapProfileRow(data);
+  }
+
+  // --- Module-level access ---
+
+  canAccessModule(moduleId: CrmModuleId): boolean {
     if (!this.isAuthenticated()) {
       return false;
     }
     if (this.isHeadAdmin()) {
       return true;
     }
-    return athlete.coachId === this.currentCoachId();
-  }
-
-  canCreateAthlete(): boolean {
-    return this.isAuthenticated();
-  }
-
-  canChangeBelt(): boolean {
-    return this.isHeadAdmin();
-  }
-
-  canDeleteAthlete(): boolean {
-    return this.isHeadAdmin();
-  }
-
-  canManageCoaches(): boolean {
-    return this.isHeadAdmin();
-  }
-
-  canManageCompetitions(): boolean {
-    return this.isHeadAdmin();
-  }
-
-  canApproveApplications(): boolean {
-    return this.isHeadAdmin();
-  }
-
-  canSubmitApplicationFor(athlete: Athlete): boolean {
-    if (!this.isAuthenticated() || !athlete.active) {
+    if (moduleId === 'management') {
       return false;
     }
-    return this.isHeadAdmin() || athlete.coachId === this.currentCoachId();
+    return this.activePermissions()[moduleId].enabled;
   }
 
-  canWithdrawApplication(application: TournamentApplication): boolean {
+  canManageAccess(): boolean {
+    return this.isHeadAdmin();
+  }
+
+  hasAnySeasonModule(): boolean {
+    return SEASON_MODULES.some((moduleId) => this.canAccessModule(moduleId));
+  }
+
+  getDefaultRoute(): string {
+    if (!this.isAuthenticated()) {
+      return '/login';
+    }
+    if (this.isHeadAdmin()) {
+      return '/dashboard';
+    }
+    for (const moduleId of ROUTE_DISPLAY_ORDER) {
+      if (this.canAccessModule(moduleId)) {
+        return MODULE_ROUTE_MAP[moduleId];
+      }
+    }
+    return '/no-access';
+  }
+
+  canAccessUrl(url: string): boolean {
     if (!this.isAuthenticated()) {
       return false;
     }
-    if (application.status !== 'pending') {
-      return this.isHeadAdmin();
+    const cleanPath = url.split('?')[0]?.split('#')[0] ?? '';
+    if (cleanPath === '/no-access') {
+      return true;
     }
-    return this.isHeadAdmin() || application.submittedByCoachId === this.currentCoachId();
+    for (const moduleId of ROUTE_DISPLAY_ORDER) {
+      const routePrefix = MODULE_ROUTE_MAP[moduleId];
+      if (cleanPath === routePrefix || cleanPath.startsWith(`${routePrefix}/`)) {
+        return this.canAccessModule(moduleId);
+      }
+    }
+    return false;
+  }
+
+  // --- Dashboard ---
+
+  hasOwnDashboardScopeOnly(): boolean {
+    if (this.isHeadAdmin()) {
+      return false;
+    }
+    return this.activePermissions().dashboard.scope === 'own';
+  }
+
+  // --- Athletes ---
+
+  hasOwnAthletesScopeOnly(): boolean {
+    if (this.isHeadAdmin()) {
+      return false;
+    }
+    return this.activePermissions().athletes.scope === 'own';
+  }
+
+  canViewAthlete(athlete: Athlete): boolean {
+    if (!this.canAccessModule('athletes')) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().athletes;
+    if (perms.scope === 'all') {
+      return true;
+    }
+    const coachId = this.currentCoachId();
+    return Boolean(coachId && athlete.coachId === coachId);
+  }
+
+  canCreateAthlete(): boolean {
+    if (!this.canAccessModule('athletes')) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().athletes;
+    if (!perms.create) {
+      return false;
+    }
+    if (perms.scope === 'own' && !perms.reassignCoach) {
+      return Boolean(this.currentCoachId());
+    }
+    return true;
+  }
+
+  canEditAthlete(athlete: Athlete): boolean {
+    if (!this.canAccessModule('athletes')) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().athletes;
+    if (!perms.edit) {
+      return false;
+    }
+    if (perms.scope === 'all') {
+      return true;
+    }
+    const coachId = this.currentCoachId();
+    return Boolean(coachId && athlete.coachId === coachId);
+  }
+
+  canChangeBelt(): boolean {
+    if (!this.canAccessModule('athletes')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().athletes.changeBelt;
+  }
+
+  canReassignAthleteCoach(): boolean {
+    if (!this.canAccessModule('athletes')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().athletes.reassignCoach;
+  }
+
+  canDeleteAthlete(): boolean {
+    if (!this.canAccessModule('athletes')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().athletes.delete;
+  }
+
+  // --- Coaches ---
+
+  canViewCoachRatings(): boolean {
+    if (!this.canAccessModule('coaches')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().coaches.viewRatings;
+  }
+
+  canViewCoachProfiles(): boolean {
+    if (!this.canAccessModule('coaches')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().coaches.viewProfiles;
+  }
+
+  canManageCoaches(): boolean {
+    if (!this.canAccessModule('coaches')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().coaches.manage;
+  }
+
+  // --- Competitions ---
+
+  canManageCompetitions(): boolean {
+    if (!this.canAccessModule('competitions')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().competitions.manage;
+  }
+
+  canManageCompetitionResults(): boolean {
+    if (!this.canAccessModule('competitions')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().competitions.manageResults;
+  }
+
+  // --- Applications ---
+
+  hasOwnApplicationsScopeOnly(): boolean {
+    if (this.isHeadAdmin()) {
+      return false;
+    }
+    return this.activePermissions().applications.scope === 'own';
+  }
+
+  canViewApplication(application: TournamentApplication, athlete?: Athlete): boolean {
+    if (!this.canAccessModule('applications')) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().applications;
+    if (perms.scope === 'all') {
+      return true;
+    }
+    const coachId = this.currentCoachId();
+    if (!coachId) {
+      return false;
+    }
+    return application.submittedByCoachId === coachId || athlete?.coachId === coachId;
+  }
+
+  canSubmitApplications(): boolean {
+    if (!this.canAccessModule('applications')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().applications.submit;
+  }
+
+  canSubmitApplicationFor(athlete: Athlete): boolean {
+    if (!this.canSubmitApplications() || !athlete.active) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().applications;
+    if (perms.scope === 'all') {
+      return true;
+    }
+    const coachId = this.currentCoachId();
+    return Boolean(coachId && athlete.coachId === coachId);
+  }
+
+  canApproveApplications(): boolean {
+    if (!this.canAccessModule('applications')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().applications.approve;
+  }
+
+  canWithdrawApplication(application: TournamentApplication, athlete?: Athlete): boolean {
+    if (!this.canAccessModule('applications')) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().applications;
+    if (perms.approve) {
+      return true;
+    }
+    if (!perms.withdraw || application.status !== 'pending') {
+      return false;
+    }
+    if (perms.scope === 'all') {
+      return true;
+    }
+    const coachId = this.currentCoachId();
+    return Boolean(
+      coachId && (application.submittedByCoachId === coachId || athlete?.coachId === coachId),
+    );
+  }
+
+  // --- Attestations ---
+
+  canViewAttestationCandidate(athlete?: Athlete): boolean {
+    if (!this.canAccessModule('attestations')) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().attestations;
+    if (perms.scope === 'all') {
+      return true;
+    }
+    const coachId = this.currentCoachId();
+    return Boolean(coachId && athlete && athlete.coachId === coachId);
   }
 
   canManageAttestationSessions(): boolean {
-    return this.isHeadAdmin();
+    if (!this.canAccessModule('attestations')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().attestations.manageSessions;
+  }
+
+  canAddAttestationCandidate(): boolean {
+    if (!this.canAccessModule('attestations')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().attestations.addCandidate;
+  }
+
+  canAddAttestationCandidateFor(athlete: Athlete): boolean {
+    if (!this.canAddAttestationCandidate() || !athlete.active) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().attestations;
+    if (perms.scope === 'all') {
+      return true;
+    }
+    const coachId = this.currentCoachId();
+    return Boolean(coachId && athlete.coachId === coachId);
   }
 
   canEvaluateAttestation(): boolean {
-    return this.isHeadAdmin();
+    if (!this.canAccessModule('attestations')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().attestations.evaluate;
+  }
+
+  canRemoveAttestationCandidate(candidate: AttestationCandidate, athlete?: Athlete): boolean {
+    if (!this.canAccessModule('attestations')) {
+      return false;
+    }
+    if (this.isHeadAdmin() || this.activePermissions().attestations.evaluate) {
+      return true;
+    }
+    if (!athlete || candidate.outcome !== 'registered') {
+      return false;
+    }
+    const perms = this.activePermissions().attestations;
+    if (!perms.addCandidate) {
+      return false;
+    }
+    if (perms.scope === 'all') {
+      return true;
+    }
+    const coachId = this.currentCoachId();
+    return Boolean(coachId && athlete.coachId === coachId);
+  }
+
+  // --- Ratings & Season Best ---
+
+  hasOwnRatingsScopeOnly(): boolean {
+    if (this.isHeadAdmin()) {
+      return false;
+    }
+    return this.activePermissions().ratings.scope === 'own';
   }
 
   canApproveSeasonRating(): boolean {
-    return this.isHeadAdmin();
+    if (!this.canAccessModule('season_best')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().season_best.approve;
+  }
+
+  // --- Groups & Attendance ---
+
+  hasOwnGroupsScopeOnly(): boolean {
+    if (this.isHeadAdmin()) {
+      return false;
+    }
+    return this.activePermissions().groups.groupsScope === 'own';
+  }
+
+  hasOwnGroupStudentsScopeOnly(): boolean {
+    if (this.isHeadAdmin()) {
+      return false;
+    }
+    return this.activePermissions().groups.studentsScope === 'own';
+  }
+
+  isAttendanceRestrictedToCurrentMonth(): boolean {
+    if (this.isHeadAdmin()) {
+      return false;
+    }
+    return this.activePermissions().groups.attendancePeriod === 'current_month';
   }
 
   canManageGroups(): boolean {
-    return this.isHeadAdmin();
+    if (!this.canAccessModule('groups')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().groups.manageGroups;
   }
 
   canViewAttendanceReport(): boolean {
-    return this.isHeadAdmin();
+    if (!this.canAccessModule('groups')) {
+      return false;
+    }
+    return this.isHeadAdmin() || this.activePermissions().groups.viewReport;
   }
 
   isAssignedToGroup(group: TrainingGroup): boolean {
@@ -231,25 +611,99 @@ export class AuthService {
     return Boolean(coachId && group.coachIds.includes(coachId));
   }
 
-  canMarkAttendanceForGroup(group: TrainingGroup): boolean {
-    if (!this.isAuthenticated() || !group.active) {
+  canViewGroup(group: TrainingGroup): boolean {
+    if (!this.canAccessModule('groups')) {
       return false;
     }
     if (this.isHeadAdmin()) {
       return true;
     }
-    const coachId = this.currentCoachId();
-    return Boolean(coachId && group.coachIds.includes(coachId));
+    const perms = this.activePermissions().groups;
+    if (perms.groupsScope === 'all') {
+      return true;
+    }
+    return this.isAssignedToGroup(group);
   }
 
-  private setUser(user: ActiveUser): void {
-    this.userSignal.set(user);
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(ACTIVE_USER_STORAGE_KEY, JSON.stringify(user));
-      }
-    } catch {
-      // Ignore storage quota errors in restricted environments.
+  canViewAthleteInGroup(athlete: Athlete): boolean {
+    if (!this.canAccessModule('groups')) {
+      return false;
     }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().groups;
+    if (perms.studentsScope === 'all') {
+      return true;
+    }
+    const coachId = this.currentCoachId();
+    return Boolean(coachId && athlete.coachId === coachId);
+  }
+
+  canMarkAttendanceInMonth(month: string): boolean {
+    if (!this.canAccessModule('groups')) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().groups;
+    if (!perms.markAttendance) {
+      return false;
+    }
+    if (perms.attendancePeriod === 'any_month') {
+      return true;
+    }
+    return month === formatIsoMonthLocal();
+  }
+
+  canMarkAttendanceForGroup(group: TrainingGroup, month?: string): boolean {
+    if (!this.canAccessModule('groups') || !group.active) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().groups;
+    if (!perms.markAttendance) {
+      return false;
+    }
+    if (perms.groupsScope === 'own' && !this.isAssignedToGroup(group)) {
+      return false;
+    }
+    if (month !== undefined && !this.canMarkAttendanceInMonth(month)) {
+      return false;
+    }
+    return true;
+  }
+
+  canMarkAttendanceForAthleteInGroup(
+    group: TrainingGroup,
+    athlete: Athlete,
+    month: string,
+  ): boolean {
+    return (
+      this.canMarkAttendanceForGroup(group, month) && this.canViewAthleteInGroup(athlete)
+    );
+  }
+
+  canEditAttendanceAmounts(group: TrainingGroup, month?: string): boolean {
+    if (!this.canAccessModule('groups') || !group.active) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const perms = this.activePermissions().groups;
+    if (!perms.editAmounts) {
+      return false;
+    }
+    if (perms.groupsScope === 'own' && !this.isAssignedToGroup(group)) {
+      return false;
+    }
+    if (month !== undefined && perms.attendancePeriod === 'current_month') {
+      return month === formatIsoMonthLocal();
+    }
+    return true;
   }
 }

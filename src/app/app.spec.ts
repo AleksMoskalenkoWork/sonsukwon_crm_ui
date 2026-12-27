@@ -1,54 +1,141 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { vi } from 'vitest';
 
 import { App } from './app';
 import { routes } from './app.routes';
 import { AuthService } from './core/services/auth.service';
+import { DEFAULT_COACH_ROLE_MODEL_ID } from './core/services/rbac-store.service';
+import { SupabaseService } from './core/services/supabase.service';
+
+interface MockProfileRow {
+  id: string;
+  email: string;
+  full_name: string;
+  title: string;
+  is_head_admin: boolean;
+  coach_id: string | null;
+  role_model_id: string | null;
+  active: boolean;
+}
 
 describe('App', () => {
+  let profileRow: MockProfileRow | null;
+  let userId: string | null;
+
   beforeEach(async () => {
     localStorage.clear();
+    profileRow = null;
+    userId = null;
+
+    const mockSupabase = {
+      client: {
+        auth: {
+          onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
+        },
+        from: vi.fn((table: string) => ({
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn(async () => ({
+                data: table === 'user_profiles' ? profileRow : null,
+                error: null,
+              })),
+            })),
+            order: vi.fn(async () => ({ data: [], error: null })),
+          })),
+        })),
+      },
+      getSession: vi.fn(async () => ({
+        data: { session: userId ? { user: { id: userId } } : null },
+        error: null,
+      })),
+      signInWithPassword: vi.fn(async () => ({
+        data: { user: userId ? { id: userId } : null },
+        error: userId ? null : new Error('Invalid login'),
+      })),
+      signOut: vi.fn(async () => ({ error: null })),
+    };
+
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes)],
+      providers: [
+        provideRouter(routes),
+        { provide: SupabaseService, useValue: mockSupabase },
+      ],
     }).compileComponents();
   });
 
   it('should create the app root', () => {
     const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
+    expect(fixture.componentInstance).toBeTruthy();
   });
 
-  it('should hide navigation sidebar when unauthenticated', async () => {
+  it('should redirect unauthenticated user to /login without sidenav', async () => {
     const router = TestBed.inject(Router);
     const fixture = TestBed.createComponent(App);
     await router.navigateByUrl('/dashboard');
     fixture.detectChanges();
     await fixture.whenStable();
-    const compiled = fixture.nativeElement;
     expect(router.url.startsWith('/login')).toBe(true);
-    expect(compiled instanceof HTMLElement).toBe(true);
-    if (compiled instanceof HTMLElement) {
-      expect(compiled.querySelector('mat-sidenav')).toBeNull();
-    }
+    expect(fixture.nativeElement.querySelector('mat-sidenav')).toBeNull();
   });
 
-  it('should render navigation with club name when authenticated', async () => {
+  it('should render full navigation including Тренери and Керування for Head Admin', async () => {
+    userId = 'admin-uuid';
+    profileRow = {
+      id: 'admin-uuid',
+      email: 'admin@sonsukwon.ua',
+      full_name: 'Сергій Герасименко',
+      title: 'Головний адмін · V Дан',
+      is_head_admin: true,
+      coach_id: null,
+      role_model_id: null,
+      active: true,
+    };
+
     const auth = TestBed.inject(AuthService);
     const router = TestBed.inject(Router);
-    auth.switchToHeadAdmin();
+    await auth.ensureInitialized();
+
     const fixture = TestBed.createComponent(App);
     await router.navigateByUrl('/dashboard');
     fixture.detectChanges();
     await fixture.whenStable();
-    const compiled = fixture.nativeElement;
-    expect(compiled instanceof HTMLElement).toBe(true);
-    if (compiled instanceof HTMLElement) {
-      expect(compiled.querySelector('mat-sidenav')).not.toBeNull();
-      expect(compiled.textContent).toContain('Сонсуквон');
-      expect(compiled.textContent).toContain('Групи');
-      expect(compiled.textContent).toContain('Кращий спортсмен сезону');
-    }
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('mat-sidenav')).not.toBeNull();
+    expect(compiled.textContent).toContain('Сонсуквон');
+    expect(compiled.textContent).toContain('Тренери');
+    expect(compiled.textContent).toContain('Групи');
+    expect(compiled.textContent).toContain('Керування');
+  });
+
+  it('should redirect default coach strictly to /groups and show only Групи in nav', async () => {
+    userId = 'coach-uuid';
+    profileRow = {
+      id: 'coach-uuid',
+      email: 'coach@sonsukwon.ua',
+      full_name: 'Тренер Клубу',
+      title: 'Тренер',
+      is_head_admin: false,
+      coach_id: 'coach-2',
+      role_model_id: DEFAULT_COACH_ROLE_MODEL_ID,
+      active: true,
+    };
+
+    const auth = TestBed.inject(AuthService);
+    const router = TestBed.inject(Router);
+    await auth.ensureInitialized();
+
+    const fixture = TestBed.createComponent(App);
+    await router.navigateByUrl('/management');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(router.url).toBe('/groups');
+
+    const navLinks = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('mat-nav-list a .nav-label'),
+    ).map((el) => el.textContent?.trim());
+    expect(navLinks).toEqual(['Групи']);
   });
 });

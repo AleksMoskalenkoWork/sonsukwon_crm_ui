@@ -40,10 +40,12 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
         title="Заявки на турнір"
         subtitle="Подача заявок від тренерів та погодження складу команди Головним адміном"
       >
-        <button mat-flat-button type="button" (click)="openCreateDialog()">
-          <mat-icon aria-hidden="true">add</mat-icon>
-          Подати заявку
-        </button>
+        @if (auth.canSubmitApplications()) {
+          <button mat-flat-button type="button" (click)="openCreateDialog()">
+            <mat-icon aria-hidden="true">add</mat-icon>
+            Подати заявку
+          </button>
+        }
       </app-page-header>
 
       <form class="filter-bar" [formGroup]="filtersForm" aria-label="Фільтри заявок">
@@ -153,7 +155,7 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
                         <mat-icon aria-hidden="true">cancel</mat-icon>
                       </button>
                     }
-                    @if (auth.canWithdrawApplication(app)) {
+                    @if (auth.canWithdrawApplication(app, store.getAthleteById(app.athleteId))) {
                       <button
                         mat-icon-button
                         type="button"
@@ -211,6 +213,9 @@ export class ApplicationsComponent {
     const status = f.status ?? 'all';
 
     return this.store.applications().filter((app) => {
+      if (!this.auth.canViewApplication(app, this.store.getAthleteById(app.athleteId))) {
+        return false;
+      }
       if (activeCompFilter !== 'all' && app.competitionId !== activeCompFilter) {
         return false;
       }

@@ -8,6 +8,7 @@ import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
 
 import { getBeltDefinition } from '../../core/models/belt.model';
+import { AuthService } from '../../core/services/auth.service';
 import { CrmStoreService } from '../../core/services/crm-store.service';
 import {
   ALL_SEASONS,
@@ -49,15 +50,17 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
           </mat-select>
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="filter-field">
-          <mat-label>Тренер</mat-label>
-          <mat-select formControlName="coachId">
-            <mat-option value="all">Усі тренери</mat-option>
-            @for (coach of store.coaches(); track coach.id) {
-              <mat-option [value]="coach.id">{{ coach.fullName }}</mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
+        @if (!auth.hasOwnRatingsScopeOnly()) {
+          <mat-form-field appearance="outline" class="filter-field">
+            <mat-label>Тренер</mat-label>
+            <mat-select formControlName="coachId">
+              <mat-option value="all">Усі тренери</mat-option>
+              @for (coach of store.coaches(); track coach.id) {
+                <mat-option [value]="coach.id">{{ coach.fullName }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
 
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Група поясів</mat-label>
@@ -211,6 +214,7 @@ export class RatingsComponent {
   private readonly fb = inject(NonNullableFormBuilder);
 
   protected readonly store = inject(CrmStoreService);
+  protected readonly auth = inject(AuthService);
   protected readonly allSeasons = ALL_SEASONS;
   protected readonly formatPoints = formatPoints;
 
@@ -247,7 +251,9 @@ export class RatingsComponent {
 
   protected readonly byPlacement = computed(() => {
     const f = this.filters();
-    const coachId = f.coachId ?? 'all';
+    const coachId = this.auth.hasOwnRatingsScopeOnly()
+      ? (this.auth.currentCoachId() ?? '__none__')
+      : (f.coachId ?? 'all');
     const beltGroup = f.beltGroup ?? 'all';
     const season = f.season ?? this.store.selectedSeason();
     return computeAthleteRatings(

@@ -99,7 +99,7 @@ export class AttestationCandidateDialogComponent {
       .filter(
         (athlete) =>
           athlete.active &&
-          this.auth.canEditAthlete(athlete) &&
+          this.auth.canAddAttestationCandidateFor(athlete) &&
           !this.alreadyAddedIds().has(athlete.id) &&
           getNextBeltRank(athlete.beltRank) !== null,
       )

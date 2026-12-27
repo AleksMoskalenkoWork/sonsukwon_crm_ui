@@ -68,9 +68,7 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
       @if (!auth.isHeadAdmin()) {
         <div class="role-notice no-print">
           <mat-icon aria-hidden="true">info</mat-icon>
-          <span>
-            Ви можете відмічати присутність лише у групах, які закріплені за вами. Створення груп і загальний звіт доступні Головному адміну.
-          </span>
+          <span>{{ accessNoticeText() }}</span>
         </div>
       }
 
@@ -94,7 +92,7 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
                 />
               </mat-form-field>
 
-              @if (auth.isHeadAdmin()) {
+              @if (!auth.hasOwnGroupsScopeOnly()) {
                 <mat-form-field appearance="outline" class="filter-field">
                   <mat-label>Тренер</mat-label>
                   <mat-select
@@ -121,7 +119,7 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
                 </mat-select>
               </mat-form-field>
 
-              @if (!auth.isHeadAdmin()) {
+              @if (!auth.isHeadAdmin() && !auth.hasOwnGroupsScopeOnly()) {
                 <mat-slide-toggle
                   class="only-mine-toggle"
                   [checked]="onlyMine()"
@@ -187,13 +185,15 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
                       </div>
 
                       <div class="roster-block">
-                        <span class="cell-secondary">Склад ({{ group.athleteIds.length }}):</span>
+                        <span class="cell-secondary">
+                          {{ auth.hasOwnGroupStudentsScopeOnly() ? 'Ваші учні' : 'Склад' }} ({{ visibleAthleteNames(group).length }}):
+                        </span>
                         <mat-chip-set aria-label="Склад групи">
                           @for (name of athletePreview(group); track name) {
                             <mat-chip>{{ name }}</mat-chip>
                           }
-                          @if (group.athleteIds.length > 5) {
-                            <mat-chip>+{{ group.athleteIds.length - 5 }}</mat-chip>
+                          @if (visibleAthleteNames(group).length > 5) {
+                            <mat-chip>+{{ visibleAthleteNames(group).length - 5 }}</mat-chip>
                           }
                         </mat-chip-set>
                       </div>
@@ -202,10 +202,10 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
                     <mat-card-actions class="card-actions">
                       <button mat-flat-button type="button" (click)="openJournal(group)">
                         <mat-icon aria-hidden="true">
-                          {{ auth.canMarkAttendanceForGroup(group) ? 'fact_check' : 'visibility' }}
+                          {{ auth.canMarkAttendanceForGroup(group, currentMonth) ? 'fact_check' : 'visibility' }}
                         </mat-icon>
                         {{
-                          auth.canMarkAttendanceForGroup(group)
+                          auth.canMarkAttendanceForGroup(group, currentMonth)
                             ? 'Відмітити присутність'
                             : 'Переглянути журнал'
                         }}
@@ -357,30 +357,61 @@ export class GroupsComponent {
   protected readonly store = inject(CrmStoreService);
   protected readonly auth = inject(AuthService);
 
+  protected readonly currentMonth = formatIsoMonthLocal();
   protected readonly selectedTabIndex = signal(0);
   protected readonly activeGroupId = signal('');
-  protected readonly activeMonth = signal(formatIsoMonthLocal());
+  protected readonly activeMonth = signal(this.currentMonth);
   protected readonly searchTerm = signal('');
   protected readonly coachFilter = signal('all');
   protected readonly statusFilter = signal<'active' | 'archived' | 'all'>('active');
   protected readonly onlyMine = signal(false);
+
+  protected readonly accessNoticeText = computed(() => {
+    const parts: string[] = [];
+    parts.push(
+      this.auth.hasOwnGroupsScopeOnly()
+        ? 'Ви бачите лише власні закріплені групи'
+        : 'Ви бачите усі групи клубу',
+    );
+    parts.push(
+      this.auth.hasOwnGroupStudentsScopeOnly()
+        ? 'та лише власних учнів у них'
+        : 'та всіх учнів у складі груп',
+    );
+    const periodPart = this.auth.isAttendanceRestrictedToCurrentMonth()
+      ? 'Відмітка присутності дозволена лише за поточний місяць.'
+      : 'Відмітка присутності дозволена за будь-який місяць.';
+    return `${parts.join(' ')}. ${periodPart}`;
+  });
 
   private readonly coachMap = computed(
     () => new Map(this.store.coaches().map((coach) => [coach.id, coach.fullName])),
   );
 
   private readonly athleteMap = computed(
-    () => new Map(this.store.athletes().map((ath) => [ath.id, ath.fullName])),
+    () => new Map(this.store.athletes().map((ath) => [ath.id, ath])),
   );
 
   private readonly statsMap = computed(() => {
     const map = new Map<string, { readonly sessionsCount: number; readonly rate: number }>();
     const sessions = this.store.attendanceSessions();
+    const athletes = this.athleteMap();
     for (const group of this.store.trainingGroups()) {
-      const groupSessions = sessions.filter((s) => s.groupId === group.id);
+      const visibleAthleteIds = group.athleteIds.filter((id) => {
+        const ath = athletes.get(id);
+        return Boolean(ath && this.auth.canViewAthleteInGroup(ath));
+      });
+      const visibleSet = new Set(visibleAthleteIds);
+      const filteredGroup: TrainingGroup = { ...group, athleteIds: visibleAthleteIds };
+      const groupSessions = sessions
+        .filter((s) => s.groupId === group.id)
+        .map((s) => ({
+          ...s,
+          records: s.records.filter((r) => visibleSet.has(r.athleteId)),
+        }));
       const overall = computeOverallAttendanceSummary(
         groupSessions,
-        [group],
+        [filteredGroup],
         this.store.monthlyAmounts(),
       );
       map.set(group.id, {
@@ -393,13 +424,17 @@ export class GroupsComponent {
 
   protected readonly filteredGroups = computed(() => {
     const query = this.searchTerm().trim().toLowerCase();
-    const coachId = this.auth.isHeadAdmin() ? this.coachFilter() : 'all';
+    const coachId = !this.auth.hasOwnGroupsScopeOnly() ? this.coachFilter() : 'all';
     const status = this.statusFilter();
-    const mineOnly = !this.auth.isHeadAdmin() && this.onlyMine();
+    const mineOnly =
+      !this.auth.isHeadAdmin() && !this.auth.hasOwnGroupsScopeOnly() && this.onlyMine();
 
     return this.store
       .trainingGroups()
       .filter((group) => {
+        if (!this.auth.canViewGroup(group)) {
+          return false;
+        }
         if (mineOnly && !this.auth.isAssignedToGroup(group)) {
           return false;
         }
@@ -459,11 +494,18 @@ export class GroupsComponent {
     );
   }
 
-  protected athletePreview(group: TrainingGroup): readonly string[] {
+  protected visibleAthleteNames(group: TrainingGroup): readonly string[] {
     return group.athleteIds
       .map((id) => this.athleteMap().get(id))
-      .filter((name): name is string => Boolean(name))
-      .slice(0, 5);
+      .filter(
+        (ath): ath is NonNullable<typeof ath> =>
+          ath !== undefined && this.auth.canViewAthleteInGroup(ath),
+      )
+      .map((ath) => ath.fullName);
+  }
+
+  protected athletePreview(group: TrainingGroup): readonly string[] {
+    return this.visibleAthleteNames(group).slice(0, 5);
   }
 
   protected groupStats(groupId: string): { readonly sessionsCount: number; readonly rate: number } {

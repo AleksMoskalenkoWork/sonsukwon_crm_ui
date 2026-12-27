@@ -37,18 +37,24 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
         title="Огляд клубу «Сонсуквон»"
         [subtitle]="'Оперативний стан спортивного клубу Taekwondo ITF · Сезон ' + store.selectedSeason()"
       >
-        <a mat-stroked-button routerLink="/groups">
-          <mat-icon aria-hidden="true">group_work</mat-icon>
-          Групи та присутність
-        </a>
-        <a mat-stroked-button routerLink="/applications">
-          <mat-icon aria-hidden="true">assignment</mat-icon>
-          Заявки ({{ store.pendingApplicationsCount() }})
-        </a>
-        <a mat-flat-button routerLink="/athletes">
-          <mat-icon aria-hidden="true">groups</mat-icon>
-          База спортсменів
-        </a>
+        @if (auth.canAccessModule('groups')) {
+          <a mat-stroked-button routerLink="/groups">
+            <mat-icon aria-hidden="true">group_work</mat-icon>
+            Групи та присутність
+          </a>
+        }
+        @if (auth.canAccessModule('applications')) {
+          <a mat-stroked-button routerLink="/applications">
+            <mat-icon aria-hidden="true">assignment</mat-icon>
+            Заявки ({{ store.pendingApplicationsCount() }})
+          </a>
+        }
+        @if (auth.canAccessModule('athletes')) {
+          <a mat-flat-button routerLink="/athletes">
+            <mat-icon aria-hidden="true">groups</mat-icon>
+            База спортсменів
+          </a>
+        }
       </app-page-header>
 
       <section class="kpi-grid" aria-label="Ключові показники клубу">
@@ -58,7 +64,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
             Активні спортсмени
           </span>
           <span class="kpi-value">{{ activeAthletesCount() }}</span>
-          <span class="kpi-sub">Усього в базі: {{ store.athletes().length }}</span>
+          <span class="kpi-sub">Усього в базі: {{ scopedAthletes().length }}</span>
         </mat-card>
 
         <mat-card class="kpi-card" appearance="outlined">
@@ -116,11 +122,13 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
               </div>
             }
           </mat-card-content>
-          <mat-card-actions align="end">
-            <a mat-button routerLink="/season-best">
-              {{ auth.isHeadAdmin() ? 'Керувати підтвердженнями' : 'Відкрити рейтинг сезону' }}
-            </a>
-          </mat-card-actions>
+          @if (auth.canAccessModule('season_best')) {
+            <mat-card-actions align="end">
+              <a mat-button routerLink="/season-best">
+                {{ auth.canApproveSeasonRating() ? 'Керувати підтвердженнями' : 'Відкрити рейтинг сезону' }}
+              </a>
+            </mat-card-actions>
+          }
         </mat-card>
 
         <mat-card class="surface-card panel-card" appearance="outlined">
@@ -152,9 +160,11 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
               </div>
             }
           </mat-card-content>
-          <mat-card-actions align="end">
-            <a mat-button routerLink="/competitions">Календар змагань</a>
-          </mat-card-actions>
+          @if (auth.canAccessModule('competitions')) {
+            <mat-card-actions align="end">
+              <a mat-button routerLink="/competitions">Календар змагань</a>
+            </mat-card-actions>
+          }
         </mat-card>
       </section>
 
@@ -230,8 +240,17 @@ export class DashboardComponent {
   protected readonly levelLabel = getCompetitionLevelLabel;
   protected readonly statusLabel = getCompetitionStatusLabel;
 
+  protected readonly scopedAthletes = computed(() => {
+    const all = this.store.athletes();
+    if (!this.auth.hasOwnDashboardScopeOnly()) {
+      return all;
+    }
+    const coachId = this.auth.currentCoachId();
+    return coachId ? all.filter((athlete) => athlete.coachId === coachId) : [];
+  });
+
   protected readonly activeAthletesCount = computed(
-    () => this.store.athletes().filter((athlete) => athlete.active).length,
+    () => this.scopedAthletes().filter((athlete) => athlete.active).length,
   );
 
   protected readonly upcomingCompetitions = computed(() =>

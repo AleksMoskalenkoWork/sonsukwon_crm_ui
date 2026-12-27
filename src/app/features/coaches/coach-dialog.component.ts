@@ -9,7 +9,7 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 
 import { BELT_DEFINITIONS, BeltRank } from '../../core/models/belt.model';
 import { Coach } from '../../core/models/crm.models';
-import { CoachPayload } from '../../core/services/crm-store.service';
+import { CoachPayload } from '../../core/services/coaches.service';
 
 export interface CoachDialogData {
   readonly coach: Coach | null;
@@ -33,7 +33,12 @@ export interface CoachDialogData {
       <form [formGroup]="form" class="dialog-form" (ngSubmit)="save()">
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>ПІБ тренера</mat-label>
-          <input matInput formControlName="fullName" />
+          <input matInput formControlName="fullName" placeholder="Іван Іванов" />
+          @if (form.controls.fullName.hasError('required')) {
+            <mat-error>Вкажіть ПІБ тренера</mat-error>
+          } @else if (form.controls.fullName.hasError('minlength')) {
+            <mat-error>Щонайменше 2 символи</mat-error>
+          }
         </mat-form-field>
 
         <div class="form-row-2">
@@ -48,7 +53,10 @@ export interface CoachDialogData {
 
           <mat-form-field appearance="outline">
             <mat-label>Стаж (років)</mat-label>
-            <input matInput type="number" formControlName="experienceYears" />
+            <input matInput type="number" min="0" max="60" formControlName="experienceYears" />
+            @if (form.controls.experienceYears.hasError('min') || form.controls.experienceYears.hasError('max')) {
+              <mat-error>Від 0 до 60 років</mat-error>
+            }
           </mat-form-field>
         </div>
 
@@ -65,7 +73,7 @@ export interface CoachDialogData {
 
           <mat-form-field appearance="outline">
             <mat-label>Телефон</mat-label>
-            <input matInput formControlName="phone" />
+            <input matInput formControlName="phone" placeholder="+380..." />
           </mat-form-field>
         </div>
 
@@ -93,16 +101,16 @@ export class CoachDialogComponent {
   protected readonly belts = BELT_DEFINITIONS;
 
   protected readonly form = this.fb.group({
-    fullName: [this.data.coach?.fullName ?? '', [Validators.required]],
+    fullName: [this.data.coach?.fullName ?? '', [Validators.required, Validators.minLength(2)]],
     beltRank: this.fb.control<BeltRank>(this.data.coach?.beltRank ?? '1_dan', [Validators.required]),
     experienceYears: [
-      this.data.coach?.experienceYears ?? 5,
+      this.data.coach?.experienceYears ?? 0,
       [Validators.required, Validators.min(0), Validators.max(60)],
     ],
-    specialization: [this.data.coach?.specialization ?? '', [Validators.required]],
-    gymLocation: [this.data.coach?.gymLocation ?? '', [Validators.required]],
+    specialization: [this.data.coach?.specialization ?? ''],
+    gymLocation: [this.data.coach?.gymLocation ?? ''],
     phone: [this.data.coach?.phone ?? ''],
-    bio: [this.data.coach?.bio ?? '', [Validators.required]],
+    bio: [this.data.coach?.bio ?? ''],
     active: [this.data.coach?.active ?? true],
   });
 
@@ -113,13 +121,13 @@ export class CoachDialogComponent {
     }
     const raw = this.form.getRawValue();
     this.dialogRef.close({
-      fullName: raw.fullName,
+      fullName: raw.fullName.trim(),
       beltRank: raw.beltRank,
       experienceYears: Number(raw.experienceYears),
-      specialization: raw.specialization,
-      gymLocation: raw.gymLocation,
-      phone: raw.phone,
-      bio: raw.bio,
+      specialization: raw.specialization.trim(),
+      gymLocation: raw.gymLocation.trim(),
+      phone: raw.phone.trim(),
+      bio: raw.bio.trim(),
       active: raw.active,
     });
   }

@@ -1,12 +1,102 @@
 import { describe, expect, it } from 'vitest';
 
-import { createSeedData } from '../data/seed-data';
+import {
+  Athlete,
+  Coach,
+  Competition,
+  CompetitionResult,
+  SeasonRatingApproval,
+} from '../models/crm.models';
 import {
   calculateCompetitionPoints,
   computeAthleteRatings,
   computeCoachRatings,
   computeSeasonBestRatings,
 } from './scoring.util';
+
+const coaches: readonly Coach[] = [
+  {
+    id: 'coach-1',
+    fullName: 'Тренер 1',
+    beltRank: '4_dan',
+    experienceYears: 12,
+    specialization: 'Спаринг',
+    bio: '',
+    phone: '',
+    gymLocation: 'Зал 1',
+    active: true,
+  },
+];
+
+const athletes: readonly Athlete[] = [
+  {
+    id: 'ath-1',
+    fullName: 'Спортсмен 1',
+    birthDate: '2011-04-15',
+    weightKg: 54,
+    beltRank: '1_dan',
+    coachId: 'coach-1',
+    active: true,
+    phone: '',
+    notes: '',
+  },
+  {
+    id: 'ath-2',
+    fullName: 'Спортсмен 2',
+    birthDate: '2012-09-02',
+    weightKg: 46,
+    beltRank: '1_gup',
+    coachId: 'coach-1',
+    active: true,
+    phone: '',
+    notes: '',
+  },
+];
+
+const competitions: readonly Competition[] = [
+  {
+    id: 'comp-1',
+    name: 'Турнір 1',
+    season: '2026–2027',
+    startDate: '2026-10-17',
+    endDate: '2026-10-18',
+    location: 'Київ',
+    level: 'regional',
+    registrationDeadline: '2026-10-10',
+    status: 'completed',
+    description: '',
+  },
+  {
+    id: 'comp-2',
+    name: 'Турнір 2',
+    season: '2026–2027',
+    startDate: '2026-11-20',
+    endDate: '2026-11-22',
+    location: 'Львів',
+    level: 'national',
+    registrationDeadline: '2026-11-10',
+    status: 'completed',
+    description: '',
+  },
+];
+
+const results: readonly CompetitionResult[] = [
+  { id: 'r1', competitionId: 'comp-1', athleteId: 'ath-1', discipline: 'sparring', placement: 1, categoryAthletesCount: 8, categoryLabel: '' },
+  { id: 'r2', competitionId: 'comp-1', athleteId: 'ath-1', discipline: 'tul', placement: 2, categoryAthletesCount: 6, categoryLabel: '' },
+  { id: 'r3', competitionId: 'comp-2', athleteId: 'ath-1', discipline: 'sparring', placement: 1, categoryAthletesCount: 12, categoryLabel: '' },
+  { id: 'r4', competitionId: 'comp-2', athleteId: 'ath-1', discipline: 'special_technique', placement: 3, categoryAthletesCount: 8, categoryLabel: '' },
+  { id: 'r5', competitionId: 'comp-1', athleteId: 'ath-2', discipline: 'sparring', placement: 1, categoryAthletesCount: 1, categoryLabel: '' },
+];
+
+const approvals: readonly SeasonRatingApproval[] = [
+  {
+    season: '2026–2027',
+    athleteId: 'ath-1',
+    approved: true,
+    approvedAt: '2026-12-01T10:00:00.000Z',
+    approvedBy: 'Сергій Герасименко',
+  },
+];
 
 describe('scoring.util', () => {
   it('calculates points for all 5 Taekwondo ITF scoring rules', () => {
@@ -19,58 +109,27 @@ describe('scoring.util', () => {
   });
 
   it('computes distinct competitions count vs total entries', () => {
-    const seed = createSeedData();
-    const ratings = computeAthleteRatings(
-      seed.athletes,
-      seed.coaches,
-      seed.competitions,
-      seed.results,
-      seed.seasonApprovals,
-      '2026–2027',
-    );
-    const artem = ratings.find((row) => row.athlete.id === 'ath-1');
-    expect(artem).toBeDefined();
-    // comp-1: 1st (>=2)=3 + 2nd=2; comp-2: 1st (>=2)=3 + 3rd=1 => 9 points, 2 competitions, 4 entries
-    expect(artem?.totalPoints).toBe(9);
-    expect(artem?.competitionsCount).toBe(2);
-    expect(artem?.entriesCount).toBe(4);
-    expect(artem?.firstPlaceMulti).toBe(2);
-    expect(artem?.firstPlaceSolo).toBe(0);
+    const ratings = computeAthleteRatings(athletes, coaches, competitions, results, approvals, '2026–2027');
+    const first = ratings.find((row) => row.athlete.id === 'ath-1');
+    expect(first?.totalPoints).toBe(9);
+    expect(first?.competitionsCount).toBe(2);
+    expect(first?.entriesCount).toBe(4);
+    expect(first?.firstPlaceMulti).toBe(2);
 
-    const sofia = ratings.find((row) => row.athlete.id === 'ath-2');
-    expect(sofia).toBeDefined();
-    // comp-1: 1st (>=2)=3 + 1st (solo)=1.5; comp-2: 2nd=2 => 6.5 points
-    expect(sofia?.totalPoints).toBe(6.5);
-    expect(sofia?.firstPlaceSolo).toBe(1);
+    const second = ratings.find((row) => row.athlete.id === 'ath-2');
+    expect(second?.totalPoints).toBe(1.5);
+    expect(second?.firstPlaceSolo).toBe(1);
   });
 
   it('excludes unapproved athletes from season best ranking', () => {
-    const seed = createSeedData();
-    // ath-9 has points in 2026-2027 but is NOT approved in seed data
-    const seasonBest = computeSeasonBestRatings(
-      seed.athletes,
-      seed.coaches,
-      seed.competitions,
-      seed.results,
-      seed.seasonApprovals,
-      '2026–2027',
-    );
+    const seasonBest = computeSeasonBestRatings(athletes, coaches, competitions, results, approvals, '2026–2027');
     expect(seasonBest.some((row) => row.athlete.id === 'ath-1')).toBe(true);
-    expect(seasonBest.some((row) => row.athlete.id === 'ath-9')).toBe(false);
+    expect(seasonBest.some((row) => row.athlete.id === 'ath-2')).toBe(false);
   });
 
   it('computes coach rating as sum of their athletes tournament points', () => {
-    const seed = createSeedData();
-    const coachRatings = computeCoachRatings(
-      seed.coaches,
-      seed.athletes,
-      seed.competitions,
-      seed.results,
-      '2026–2027',
-    );
-    expect(coachRatings.length).toBe(3);
-    // coach-1 athletes: ath-1 (9) + ath-2 (6.5) + ath-3 (1 + 0.5) + ath-4 (1) = 18
-    const coach1 = coachRatings.find((row) => row.coach.id === 'coach-1');
-    expect(coach1?.totalPoints).toBe(18);
+    const coachRatings = computeCoachRatings(coaches, athletes, competitions, results, '2026–2027');
+    expect(coachRatings.length).toBe(1);
+    expect(coachRatings[0]?.totalPoints).toBe(10.5);
   });
 });

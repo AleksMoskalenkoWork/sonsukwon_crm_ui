@@ -2,13 +2,12 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { ActivatedRoute, Router } from '@angular/router';
 
-import { AuthService, DEMO_ACCOUNTS, DemoAccount } from '../../core/services/auth.service';
+import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-login',
@@ -20,7 +19,6 @@ import { AuthService, DEMO_ACCOUNTS, DemoAccount } from '../../core/services/aut
     MatInputModule,
     MatButtonModule,
     MatIconModule,
-    MatDividerModule,
   ],
   template: `
     <main class="login-page">
@@ -84,35 +82,11 @@ import { AuthService, DEMO_ACCOUNTS, DemoAccount } from '../../core/services/aut
             }
           </mat-form-field>
 
-          <button mat-flat-button type="submit" class="submit-btn">
+          <button mat-flat-button type="submit" class="submit-btn" [disabled]="submitting()">
             <mat-icon aria-hidden="true">login</mat-icon>
-            Увійти
+            {{ submitting() ? 'Вхід…' : 'Увійти' }}
           </button>
         </form>
-
-        <mat-divider />
-
-        <section class="demo-section" aria-label="Демо-акаунти для швидкого входу">
-          <h2 class="demo-title">Демо-акаунти для швидкого входу</h2>
-          <div class="demo-list">
-            @for (account of demoAccounts; track account.email) {
-              <button
-                mat-stroked-button
-                type="button"
-                class="demo-btn"
-                (click)="quickLogin(account)"
-              >
-                <mat-icon aria-hidden="true">
-                  {{ account.user.role === 'head_admin' ? 'admin_panel_settings' : 'sports_martial_arts' }}
-                </mat-icon>
-                <span class="demo-btn-text">
-                  <span class="demo-name">{{ account.user.name }}</span>
-                  <span class="demo-meta">{{ account.user.title }} · {{ account.email }} / {{ account.password }}</span>
-                </span>
-              </button>
-            }
-          </div>
-        </section>
       </mat-card>
     </main>
   `,
@@ -128,8 +102,8 @@ import { AuthService, DEMO_ACCOUNTS, DemoAccount } from '../../core/services/aut
 
     .login-card {
       width: 100%;
-      max-width: 480px;
-      padding: 28px 28px 22px;
+      max-width: 440px;
+      padding: 28px;
       border-radius: 18px;
       display: flex;
       flex-direction: column;
@@ -200,52 +174,6 @@ import { AuthService, DEMO_ACCOUNTS, DemoAccount } from '../../core/services/aut
       --mat-button-filled-label-text-color: #ffffff;
     }
 
-    .demo-section {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .demo-title {
-      margin: 0;
-      font-size: 0.82rem;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-      color: var(--crm-text-muted);
-    }
-
-    .demo-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .demo-btn {
-      height: auto;
-      padding: 8px 12px;
-      justify-content: flex-start;
-      text-align: left;
-    }
-
-    .demo-btn-text {
-      display: flex;
-      flex-direction: column;
-      line-height: 1.3;
-    }
-
-    .demo-name {
-      font-size: 0.875rem;
-      font-weight: 600;
-      color: var(--crm-text);
-    }
-
-    .demo-meta {
-      font-size: 0.74rem;
-      color: var(--crm-text-muted);
-      font-weight: 400;
-    }
-
     @media (max-width: 480px) {
       .login-card {
         padding: 20px 16px;
@@ -259,9 +187,9 @@ export class LoginComponent {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  protected readonly demoAccounts = DEMO_ACCOUNTS;
   protected readonly hidePassword = signal(true);
   protected readonly errorMessage = signal('');
+  protected readonly submitting = signal(false);
 
   protected readonly form = this.fb.group({
     email: ['', [Validators.required, Validators.email]],
@@ -272,35 +200,40 @@ export class LoginComponent {
     this.hidePassword.update((hidden) => !hidden);
   }
 
-  protected submit(): void {
+  protected async submit(): Promise<void> {
+    if (this.submitting()) {
+      return;
+    }
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
-    const { email, password } = this.form.getRawValue();
-    const res = this.auth.login(email, password);
-    if (!res.ok) {
-      this.errorMessage.set(res.error ?? 'Помилка входу.');
-      return;
-    }
+    this.submitting.set(true);
     this.errorMessage.set('');
-    void this.navigateAfterLogin();
-  }
-
-  protected quickLogin(account: DemoAccount): void {
-    this.form.setValue({
-      email: account.email,
-      password: account.password,
-    });
-    this.submit();
+    try {
+      const { email, password } = this.form.getRawValue();
+      const res = await this.auth.login(email, password);
+      if (!res.ok) {
+        this.errorMessage.set(res.error ?? 'Помилка входу.');
+        return;
+      }
+      await this.navigateAfterLogin();
+    } finally {
+      this.submitting.set(false);
+    }
   }
 
   private async navigateAfterLogin(): Promise<void> {
     const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-    const safeUrl =
-      returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') && !returnUrl.startsWith('/login')
+    const isSafeReturnUrl =
+      returnUrl &&
+      returnUrl.startsWith('/') &&
+      !returnUrl.startsWith('//') &&
+      !returnUrl.startsWith('/login');
+    const targetUrl =
+      isSafeReturnUrl && this.auth.canAccessUrl(returnUrl)
         ? returnUrl
-        : '/dashboard';
-    await this.router.navigateByUrl(safeUrl);
+        : this.auth.getDefaultRoute();
+    await this.router.navigateByUrl(targetUrl);
   }
 }

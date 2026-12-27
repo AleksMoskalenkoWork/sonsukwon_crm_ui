@@ -57,10 +57,12 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
         title="Календар змагань"
         subtitle="Планові та завершені турніри, результати виступів та автоматичний розрахунок балів"
       >
-        <a mat-stroked-button routerLink="/applications">
-          <mat-icon aria-hidden="true">assignment</mat-icon>
-          Заявки
-        </a>
+        @if (auth.canAccessModule('applications')) {
+          <a mat-stroked-button routerLink="/applications">
+            <mat-icon aria-hidden="true">assignment</mat-icon>
+            Заявки
+          </a>
+        }
         @if (auth.canManageCompetitions()) {
           <button mat-flat-button type="button" (click)="openCreateCompetition()">
             <mat-icon aria-hidden="true">add</mat-icon>
@@ -129,7 +131,7 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
                 </div>
 
                 <div class="comp-actions">
-                  @if (comp.status !== 'completed') {
+                  @if (comp.status !== 'completed' && auth.canAccessModule('applications')) {
                     <a mat-stroked-button routerLink="/applications" [queryParams]="{ competitionId: comp.id }">
                       <mat-icon aria-hidden="true">how_to_reg</mat-icon>
                       Подати заявку
@@ -140,6 +142,8 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
                       <mat-icon aria-hidden="true">edit</mat-icon>
                       Редагувати турнір
                     </button>
+                  }
+                  @if (auth.canManageCompetitionResults()) {
                     <button mat-flat-button type="button" (click)="openAddResult(comp.id)">
                       <mat-icon aria-hidden="true">add_chart</mat-icon>
                       Додати результат
@@ -192,7 +196,7 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
                           <span class="cdk-visually-hidden">Дії</span>
                         </th>
                         <td mat-cell *matCellDef="let res">
-                          @if (auth.canManageCompetitions()) {
+                          @if (auth.canManageCompetitionResults()) {
                             <div class="actions-cell">
                               <button
                                 mat-icon-button

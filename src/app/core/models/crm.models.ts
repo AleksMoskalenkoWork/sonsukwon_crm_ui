@@ -1,6 +1,6 @@
 import { BeltRank } from './belt.model';
 
-export type UserRole = 'head_admin' | 'coach';
+export type UserRole = 'head_admin' | 'coach' | 'staff';
 
 export interface ActiveUser {
   readonly id: string;
@@ -8,6 +8,8 @@ export interface ActiveUser {
   readonly role: UserRole;
   readonly coachId: string | null;
   readonly title: string;
+  readonly roleModelId: string | null;
+  readonly roleModelName: string;
 }
 
 export interface Coach {

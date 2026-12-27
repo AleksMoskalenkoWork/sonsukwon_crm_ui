@@ -1,6 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 
-import { createSeedData, CURRENT_SCHEMA_VERSION } from '../data/seed-data';
+import { createEmptyCrmState, CURRENT_SCHEMA_VERSION } from '../data/seed-data';
 import { BeltRank, getNextBeltRank } from '../models/belt.model';
 import {
   ActionResult,
@@ -23,8 +23,16 @@ import {
 } from '../models/crm.models';
 import { ALL_SEASONS } from '../utils/scoring.util';
 import { AuthService } from './auth.service';
+import { CoachPayload, CoachesService } from './coaches.service';
+import {
+  RbacStoreService,
+  RoleModelPayload,
+  UserAccountPayload,
+} from './rbac-store.service';
 
-const CRM_STATE_STORAGE_KEY = 'sonsukwon_crm_state_v1';
+export type { CoachPayload } from './coaches.service';
+
+const CRM_STATE_STORAGE_KEY = 'sonsukwon_crm_state_v2';
 
 export interface AthletePayload {
   readonly fullName: string;
@@ -35,17 +43,6 @@ export interface AthletePayload {
   readonly active: boolean;
   readonly phone: string;
   readonly notes: string;
-}
-
-export interface CoachPayload {
-  readonly fullName: string;
-  readonly beltRank: BeltRank;
-  readonly experienceYears: number;
-  readonly specialization: string;
-  readonly bio: string;
-  readonly phone: string;
-  readonly gymLocation: string;
-  readonly active: boolean;
 }
 
 export interface CompetitionPayload {
@@ -146,16 +143,16 @@ function isValidCrmState(value: unknown): value is CrmState {
 function loadState(): CrmState {
   try {
     if (typeof localStorage === 'undefined') {
-      return createSeedData();
+      return createEmptyCrmState();
     }
     const raw = localStorage.getItem(CRM_STATE_STORAGE_KEY);
     if (!raw) {
-      return createSeedData();
+      return createEmptyCrmState();
     }
     const parsed: unknown = JSON.parse(raw);
-    return isValidCrmState(parsed) ? parsed : createSeedData();
+    return isValidCrmState(parsed) ? parsed : createEmptyCrmState();
   } catch {
-    return createSeedData();
+    return createEmptyCrmState();
   }
 }
 
@@ -167,13 +164,15 @@ function generateId(prefix: string): string {
 @Injectable({ providedIn: 'root' })
 export class CrmStoreService {
   private readonly auth = inject(AuthService);
+  private readonly coachesService = inject(CoachesService);
+  private readonly rbacStore = inject(RbacStoreService);
   private readonly stateSignal = signal<CrmState>(loadState());
   private readonly selectedSeasonSignal = signal<string>(
     this.stateSignal().seasons[0] ?? '2026–2027',
   );
 
-  readonly coaches = computed(() => this.stateSignal().coaches);
-  readonly activeCoaches = computed(() => this.stateSignal().coaches.filter((c) => c.active));
+  readonly coaches = this.coachesService.coaches;
+  readonly activeCoaches = this.coachesService.activeCoaches;
   readonly athletes = computed(() => this.stateSignal().athletes);
   readonly competitions = computed(() => this.stateSignal().competitions);
   readonly results = computed(() => this.stateSignal().results);
@@ -202,7 +201,7 @@ export class CrmStoreService {
   }
 
   getCoachById(coachId: string): Coach | undefined {
-    return this.stateSignal().coaches.find((coach) => coach.id === coachId);
+    return this.coachesService.getCoachById(coachId);
   }
 
   getAthleteById(athleteId: string): Athlete | undefined {
@@ -219,7 +218,7 @@ export class CrmStoreService {
 
   addAthlete(payload: AthletePayload): ActionResult {
     if (!this.auth.canCreateAthlete()) {
-      return { ok: false, error: 'Необхідно увійти в систему.' };
+      return { ok: false, error: 'Недостатньо прав для додавання спортсменів.' };
     }
     const fullName = payload.fullName.trim();
     if (fullName.length < 2) {
@@ -229,12 +228,13 @@ export class CrmStoreService {
     if (!Number.isFinite(weightKg) || weightKg < 10 || weightKg > 180) {
       return { ok: false, error: 'Вкажіть коректну вагу від 10 до 180 кг.' };
     }
-    const isAdmin = this.auth.isHeadAdmin();
-    const coachId = isAdmin ? payload.coachId : this.auth.currentCoachId();
-    if (!coachId || !this.stateSignal().coaches.some((coach) => coach.id === coachId)) {
+    const canReassign = this.auth.canReassignAthleteCoach();
+    const canChangeBelt = this.auth.canChangeBelt();
+    const coachId = canReassign ? payload.coachId : this.auth.currentCoachId();
+    if (!coachId || !this.coachesService.getCoachById(coachId)) {
       return { ok: false, error: 'Не визначено тренера для нового спортсмена.' };
     }
-    const beltRank: BeltRank = isAdmin ? payload.beltRank : '10_gup';
+    const beltRank: BeltRank = canChangeBelt ? payload.beltRank : '10_gup';
     const newAthlete: Athlete = {
       id: generateId('ath'),
       fullName,
@@ -259,7 +259,7 @@ export class CrmStoreService {
       return { ok: false, error: 'Спортсмена не знайдено.' };
     }
     if (!this.auth.canEditAthlete(existing)) {
-      return { ok: false, error: 'Ви можете редагувати анкети лише власних спортсменів.' };
+      return { ok: false, error: 'Недостатньо прав для редагування анкети цього спортсмена.' };
     }
     const fullName = payload.fullName.trim();
     if (fullName.length < 2) {
@@ -269,9 +269,10 @@ export class CrmStoreService {
     if (!Number.isFinite(weightKg) || weightKg < 10 || weightKg > 180) {
       return { ok: false, error: 'Вкажіть коректну вагу від 10 до 180 кг.' };
     }
-    const isAdmin = this.auth.isHeadAdmin();
-    const nextCoachId = isAdmin ? payload.coachId : existing.coachId;
-    if (!this.stateSignal().coaches.some((coach) => coach.id === nextCoachId)) {
+    const canReassign = this.auth.canReassignAthleteCoach();
+    const canChangeBelt = this.auth.canChangeBelt();
+    const nextCoachId = canReassign ? payload.coachId : existing.coachId;
+    if (!this.coachesService.getCoachById(nextCoachId)) {
       return { ok: false, error: 'Обраного тренера не знайдено.' };
     }
     const updated: Athlete = {
@@ -279,8 +280,7 @@ export class CrmStoreService {
       fullName,
       birthDate: payload.birthDate,
       weightKg,
-      // Coaches can never change belt rank or reassign coach.
-      beltRank: isAdmin ? payload.beltRank : existing.beltRank,
+      beltRank: canChangeBelt ? payload.beltRank : existing.beltRank,
       coachId: nextCoachId,
       active: payload.active,
       phone: payload.phone.trim(),
@@ -321,52 +321,16 @@ export class CrmStoreService {
     return { ok: true };
   }
 
-  addCoach(payload: CoachPayload): ActionResult {
-    if (!this.auth.canManageCoaches()) {
-      return { ok: false, error: 'Додавати тренерів може лише Головний адмін.' };
-    }
-    const newCoach: Coach = {
-      id: generateId('coach'),
-      fullName: payload.fullName.trim(),
-      beltRank: payload.beltRank,
-      experienceYears: Number(payload.experienceYears),
-      specialization: payload.specialization.trim(),
-      bio: payload.bio.trim(),
-      phone: payload.phone.trim(),
-      gymLocation: payload.gymLocation.trim(),
-      active: payload.active,
-    };
-    this.updateState((state) => ({
-      ...state,
-      coaches: [...state.coaches, newCoach],
-    }));
-    return { ok: true };
+  addCoach(payload: CoachPayload): Promise<ActionResult> {
+    return this.coachesService.createCoach(payload);
   }
 
-  updateCoach(coachId: string, payload: CoachPayload): ActionResult {
-    if (!this.auth.canManageCoaches()) {
-      return { ok: false, error: 'Редагувати дані тренерів може лише Головний адмін.' };
-    }
-    const existing = this.getCoachById(coachId);
-    if (!existing) {
-      return { ok: false, error: 'Тренера не знайдено.' };
-    }
-    const updated: Coach = {
-      ...existing,
-      fullName: payload.fullName.trim(),
-      beltRank: payload.beltRank,
-      experienceYears: Number(payload.experienceYears),
-      specialization: payload.specialization.trim(),
-      bio: payload.bio.trim(),
-      phone: payload.phone.trim(),
-      gymLocation: payload.gymLocation.trim(),
-      active: payload.active,
-    };
-    this.updateState((state) => ({
-      ...state,
-      coaches: state.coaches.map((item) => (item.id === coachId ? updated : item)),
-    }));
-    return { ok: true };
+  updateCoach(coachId: string, payload: CoachPayload): Promise<ActionResult> {
+    return this.coachesService.updateCoach(coachId, payload);
+  }
+
+  deleteCoach(coachId: string): Promise<ActionResult> {
+    return this.coachesService.deleteCoach(coachId);
   }
 
   addCompetition(payload: CompetitionPayload): ActionResult {
@@ -448,8 +412,8 @@ export class CrmStoreService {
   }
 
   addResult(payload: ResultPayload): ActionResult {
-    if (!this.auth.canManageCompetitions()) {
-      return { ok: false, error: 'Вносити результати може лише Головний адмін.' };
+    if (!this.auth.canManageCompetitionResults()) {
+      return { ok: false, error: 'Недостатньо прав для внесення результатів змагань.' };
     }
     if (!this.getCompetitionById(payload.competitionId)) {
       return { ok: false, error: 'Змагання не знайдено.' };
@@ -487,8 +451,8 @@ export class CrmStoreService {
   }
 
   updateResult(resultId: string, payload: ResultPayload): ActionResult {
-    if (!this.auth.canManageCompetitions()) {
-      return { ok: false, error: 'Редагувати результати може лише Головний адмін.' };
+    if (!this.auth.canManageCompetitionResults()) {
+      return { ok: false, error: 'Недостатньо прав для редагування результатів змагань.' };
     }
     if (!this.getCompetitionById(payload.competitionId)) {
       return { ok: false, error: 'Змагання не знайдено.' };
@@ -528,8 +492,8 @@ export class CrmStoreService {
   }
 
   deleteResult(resultId: string): ActionResult {
-    if (!this.auth.canManageCompetitions()) {
-      return { ok: false, error: 'Видаляти результати може лише Головний адмін.' };
+    if (!this.auth.canManageCompetitionResults()) {
+      return { ok: false, error: 'Недостатньо прав для видалення результатів змагань.' };
     }
     this.updateState((state) => ({
       ...state,
@@ -584,7 +548,7 @@ export class CrmStoreService {
       submittedByName: user.name,
       disciplines: [...payload.disciplines],
       weightKg,
-      status: this.auth.isHeadAdmin() ? 'approved' : 'pending',
+      status: this.auth.canApproveApplications() ? 'approved' : 'pending',
       comment: payload.comment.trim(),
       createdAt: new Date().toISOString(),
     };
@@ -613,7 +577,8 @@ export class CrmStoreService {
     if (!existing) {
       return { ok: false, error: 'Заявку не знайдено.' };
     }
-    if (!this.auth.canWithdrawApplication(existing)) {
+    const athlete = this.getAthleteById(existing.athleteId);
+    if (!this.auth.canWithdrawApplication(existing, athlete)) {
       return { ok: false, error: 'Недостатньо прав для відкликання цієї заявки.' };
     }
     this.updateState((state) => ({
@@ -673,8 +638,8 @@ export class CrmStoreService {
     if (!athlete.active) {
       return { ok: false, error: 'Неактивний спортсмен не може бути доданий на атестацію.' };
     }
-    if (!this.auth.canEditAthlete(athlete)) {
-      return { ok: false, error: 'Ви можете подавати на атестацію лише власних спортсменів.' };
+    if (!this.auth.canAddAttestationCandidateFor(athlete)) {
+      return { ok: false, error: 'Недостатньо прав для подання цього спортсмена на атестацію.' };
     }
     const targetBelt = getNextBeltRank(athlete.beltRank);
     if (!targetBelt) {
@@ -757,10 +722,8 @@ export class CrmStoreService {
       return { ok: false, error: 'Кандидата не знайдено.' };
     }
     const athlete = this.getAthleteById(candidate.athleteId);
-    if (!this.auth.isHeadAdmin()) {
-      if (!athlete || !this.auth.canEditAthlete(athlete) || candidate.outcome !== 'registered') {
-        return { ok: false, error: 'Недостатньо прав для видалення цього кандидата.' };
-      }
+    if (!this.auth.canRemoveAttestationCandidate(candidate, athlete)) {
+      return { ok: false, error: 'Недостатньо прав для видалення цього кандидата.' };
     }
     this.updateState((state) => ({
       ...state,
@@ -941,14 +904,30 @@ export class CrmStoreService {
       return {
         ok: false,
         error:
-          'Відмічати присутність можуть лише закріплені за групою тренери або Головний адмін.',
+          'Відмічати присутність можуть лише користувачі з відповідними правами доступу.',
       };
     }
     if (!/^\d{4}-\d{2}$/.test(month)) {
       return { ok: false, error: 'Некоректний місяць табеля.' };
     }
+    if (!this.auth.canMarkAttendanceInMonth(month)) {
+      return {
+        ok: false,
+        error: 'Проставляти присутність дозволено лише за поточний місяць.',
+      };
+    }
     if (!Number.isInteger(slotNumber) || slotNumber < 1) {
       return { ok: false, error: 'Некоректний номер тренування.' };
+    }
+    const athlete = this.getAthleteById(athleteId);
+    if (!athlete) {
+      return { ok: false, error: 'Спортсмена не знайдено.' };
+    }
+    if (!this.auth.canViewAthleteInGroup(athlete)) {
+      return {
+        ok: false,
+        error: 'Ви можете відмічати присутність лише для власних учнів.',
+      };
     }
     const user = this.auth.currentUser();
     if (!user) {
@@ -1042,11 +1021,17 @@ export class CrmStoreService {
       return {
         ok: false,
         error:
-          'Відмічати присутність можуть лише закріплені за групою тренери або Головний адмін.',
+          'Відмічати присутність можуть лише користувачі з відповідними правами доступу.',
       };
     }
     if (!/^\d{4}-\d{2}$/.test(month)) {
       return { ok: false, error: 'Некоректний місяць табеля.' };
+    }
+    if (!this.auth.canMarkAttendanceInMonth(month)) {
+      return {
+        ok: false,
+        error: 'Проставляти присутність дозволено лише за поточний місяць.',
+      };
     }
     if (!Number.isInteger(slotNumber) || slotNumber < 1) {
       return { ok: false, error: 'Некоректний номер тренування.' };
@@ -1055,6 +1040,11 @@ export class CrmStoreService {
     if (!user) {
       return { ok: false, error: 'Необхідно увійти в систему.' };
     }
+    const targetAthleteIds = group.athleteIds.filter((athleteId) => {
+      const athlete = this.getAthleteById(athleteId);
+      return Boolean(athlete && this.auth.canViewAthleteInGroup(athlete));
+    });
+    const targetSet = new Set(targetAthleteIds);
     const updatedAt = new Date().toISOString();
 
     this.updateState((state) => {
@@ -1069,31 +1059,52 @@ export class CrmStoreService {
         if (!existing) {
           return state;
         }
+        const remainingRecords = existing.records.filter((rec) => !targetSet.has(rec.athleteId));
+        const hasAttended = remainingRecords.some(
+          (rec) => rec.status === 'present' || rec.status === 'late',
+        );
+        if (!hasAttended) {
+          return {
+            ...state,
+            attendanceSessions: state.attendanceSessions.filter(
+              (session) => session.id !== existing.id,
+            ),
+          };
+        }
         return {
           ...state,
-          attendanceSessions: state.attendanceSessions.filter(
-            (session) => session.id !== existing.id,
+          attendanceSessions: state.attendanceSessions.map((session) =>
+            session.id === existing.id
+              ? {
+                  ...session,
+                  markedByUserId: user.id,
+                  markedByName: user.name,
+                  updatedAt,
+                  records: remainingRecords,
+                }
+              : session,
           ),
         };
       }
 
-      if (group.athleteIds.length === 0) {
+      if (targetAthleteIds.length === 0) {
         return state;
       }
 
-      const records: AttendanceRecord[] = group.athleteIds.map((athleteId) => ({
+      const targetRecords: AttendanceRecord[] = targetAthleteIds.map((athleteId) => ({
         athleteId,
         status: 'present',
         note: '',
       }));
 
       if (existing) {
+        const preservedRecords = existing.records.filter((rec) => !targetSet.has(rec.athleteId));
         const updatedSession: AttendanceSession = {
           ...existing,
           markedByUserId: user.id,
           markedByName: user.name,
           updatedAt,
-          records,
+          records: [...preservedRecords, ...targetRecords],
         };
         return {
           ...state,
@@ -1113,7 +1124,7 @@ export class CrmStoreService {
         markedByUserId: user.id,
         markedByName: user.name,
         updatedAt,
-        records,
+        records: targetRecords,
       };
       return { ...state, attendanceSessions: [...state.attendanceSessions, created] };
     });
@@ -1131,7 +1142,7 @@ export class CrmStoreService {
     if (!group) {
       return { ok: false, error: 'Групу не знайдено.' };
     }
-    if (!group.active || !this.auth.canMarkAttendanceForGroup(group)) {
+    if (!group.active || !this.auth.canMarkAttendanceForGroup(group, month)) {
       return { ok: false, error: 'Недостатньо прав для зміни дати тренування.' };
     }
     this.updateState((state) => ({
@@ -1160,14 +1171,21 @@ export class CrmStoreService {
     if (!group.active) {
       return { ok: false, error: 'Неможливо змінювати суму в архівній групі.' };
     }
-    if (!this.auth.canMarkAttendanceForGroup(group)) {
-      return {
-        ok: false,
-        error: 'Змінювати суму можуть лише закріплені тренери або Головний адмін.',
-      };
-    }
     if (!/^\d{4}-\d{2}$/.test(month)) {
       return { ok: false, error: 'Некоректний місяць табеля.' };
+    }
+    if (!this.auth.canEditAttendanceAmounts(group, month)) {
+      return {
+        ok: false,
+        error: 'Недостатньо прав для ручного редагування сум за цей період.',
+      };
+    }
+    const athlete = this.getAthleteById(athleteId);
+    if (!athlete || !this.auth.canViewAthleteInGroup(athlete)) {
+      return {
+        ok: false,
+        error: 'Недостатньо прав для зміни суми цього спортсмена.',
+      };
     }
     if (amount !== null && (Number.isNaN(amount) || amount < 0)) {
       return { ok: false, error: 'Сума не може бути відʼємною.' };
@@ -1218,8 +1236,21 @@ export class CrmStoreService {
     if (!month) {
       return { ok: false, error: 'Вкажіть коректну дату або місяць тренування.' };
     }
+    if (!this.auth.canMarkAttendanceInMonth(month)) {
+      return {
+        ok: false,
+        error: 'Проставляти присутність дозволено лише за поточний місяць.',
+      };
+    }
     const dedupMap = new Map<string, AttendanceRecord>();
     for (const record of payload.records) {
+      const athlete = this.getAthleteById(record.athleteId);
+      if (!athlete || !this.auth.canViewAthleteInGroup(athlete)) {
+        return {
+          ok: false,
+          error: 'Ви можете відмічати присутність лише для власних учнів.',
+        };
+      }
       dedupMap.set(record.athleteId, {
         athleteId: record.athleteId,
         status: record.status,
@@ -1302,10 +1333,10 @@ export class CrmStoreService {
     if (!group) {
       return { ok: false, error: 'Групу не знайдено.' };
     }
-    if (!this.auth.canMarkAttendanceForGroup(group)) {
+    if (!this.auth.canMarkAttendanceForGroup(group, existing.month)) {
       return {
         ok: false,
-        error: 'Видаляти запис можуть лише закріплені тренери або Головний адмін.',
+        error: 'Недостатньо прав для видалення запису присутності за цей період.',
       };
     }
     this.updateState((state) => ({
@@ -1315,12 +1346,194 @@ export class CrmStoreService {
     return { ok: true };
   }
 
-  resetDemoData(): void {
-    const seed = createSeedData();
-    this.stateSignal.set(seed);
-    this.selectedSeasonSignal.set(seed.seasons[0] ?? '2026–2027');
-    this.persist(seed);
-    this.auth.switchToHeadAdmin();
+  // --- RBAC Management (Head Admin only) ---
+
+  addRoleModel(payload: RoleModelPayload): ActionResult {
+    if (!this.auth.canManageAccess()) {
+      return { ok: false, error: 'Керування моделями доступу доступне лише Головному адміну.' };
+    }
+    const name = payload.name.trim();
+    if (name.length < 2) {
+      return { ok: false, error: 'Вкажіть назву моделі керування (щонайменше 2 символи).' };
+    }
+    this.rbacStore.addRoleModel(payload);
+    return { ok: true };
+  }
+
+  updateRoleModel(roleModelId: string, payload: RoleModelPayload): ActionResult {
+    if (!this.auth.canManageAccess()) {
+      return { ok: false, error: 'Керування моделями доступу доступне лише Головному адміну.' };
+    }
+    const existing = this.rbacStore.getRoleModelById(roleModelId);
+    if (!existing) {
+      return { ok: false, error: 'Модель керування не знайдено.' };
+    }
+    const name = payload.name.trim();
+    if (name.length < 2) {
+      return { ok: false, error: 'Вкажіть назву моделі керування (щонайменше 2 символи).' };
+    }
+    this.rbacStore.updateRoleModel(roleModelId, payload);
+    return { ok: true };
+  }
+
+  duplicateRoleModel(roleModelId: string): ActionResult {
+    if (!this.auth.canManageAccess()) {
+      return { ok: false, error: 'Керування моделями доступу доступне лише Головному адміну.' };
+    }
+    const existing = this.rbacStore.getRoleModelById(roleModelId);
+    if (!existing) {
+      return { ok: false, error: 'Модель керування не знайдено.' };
+    }
+    this.rbacStore.addRoleModel({
+      name: `${existing.name} (копія)`,
+      description: existing.description,
+      permissions: existing.permissions,
+    });
+    return { ok: true };
+  }
+
+  deleteRoleModel(roleModelId: string): ActionResult {
+    if (!this.auth.canManageAccess()) {
+      return { ok: false, error: 'Керування моделями доступу доступне лише Головному адміну.' };
+    }
+    const existing = this.rbacStore.getRoleModelById(roleModelId);
+    if (!existing) {
+      return { ok: false, error: 'Модель керування не знайдено.' };
+    }
+    if (existing.systemDefault) {
+      return { ok: false, error: 'Системну модель керування не можна видалити.' };
+    }
+    const assignedCount = this.rbacStore.getAssignedUsersCount(roleModelId);
+    if (assignedCount > 0) {
+      return {
+        ok: false,
+        error: `Неможливо видалити модель: її призначено користувачам (${assignedCount}). Спочатку переведіть їх на іншу модель.`,
+      };
+    }
+    this.rbacStore.deleteRoleModel(roleModelId);
+    return { ok: true };
+  }
+
+  addUserAccount(payload: UserAccountPayload): ActionResult {
+    if (!this.auth.canManageAccess()) {
+      return { ok: false, error: 'Керування користувачами доступне лише Головному адміну.' };
+    }
+    const name = payload.name.trim();
+    if (name.length < 2) {
+      return { ok: false, error: 'Вкажіть ПІБ користувача (щонайменше 2 символи).' };
+    }
+    const email = payload.email.trim().toLowerCase();
+    if (!email.includes('@')) {
+      return { ok: false, error: 'Вкажіть коректний email.' };
+    }
+    if (this.rbacStore.getUserAccountByEmail(email)) {
+      return { ok: false, error: 'Користувач із таким email уже існує.' };
+    }
+    if (payload.password.length < 4) {
+      return { ok: false, error: 'Пароль має містити щонайменше 4 символи.' };
+    }
+    if (!this.rbacStore.getRoleModelById(payload.roleModelId)) {
+      return { ok: false, error: 'Обрану модель керування не знайдено.' };
+    }
+    if (payload.coachId && !this.getCoachById(payload.coachId)) {
+      return { ok: false, error: 'Обраного тренера не знайдено.' };
+    }
+    this.rbacStore.addUserAccount({
+      ...payload,
+      email,
+      name,
+      title: payload.title.trim() || 'Співробітник',
+    });
+    return { ok: true };
+  }
+
+  updateUserAccount(accountId: string, payload: UserAccountPayload): ActionResult {
+    if (!this.auth.canManageAccess()) {
+      return { ok: false, error: 'Керування користувачами доступне лише Головному адміну.' };
+    }
+    const existing = this.rbacStore.getUserAccountById(accountId);
+    if (!existing) {
+      return { ok: false, error: 'Користувача не знайдено.' };
+    }
+    if (existing.isHeadAdmin) {
+      return { ok: false, error: 'Обліковий запис Головного адміна захищено від змін.' };
+    }
+    const name = payload.name.trim();
+    if (name.length < 2) {
+      return { ok: false, error: 'Вкажіть ПІБ користувача (щонайменше 2 символи).' };
+    }
+    const email = payload.email.trim().toLowerCase();
+    if (!email.includes('@')) {
+      return { ok: false, error: 'Вкажіть коректний email.' };
+    }
+    const emailOwner = this.rbacStore.getUserAccountByEmail(email);
+    if (emailOwner && emailOwner.id !== accountId) {
+      return { ok: false, error: 'Цей email уже використовується іншим користувачем.' };
+    }
+    if (payload.password.length < 4) {
+      return { ok: false, error: 'Пароль має містити щонайменше 4 символи.' };
+    }
+    if (!this.rbacStore.getRoleModelById(payload.roleModelId)) {
+      return { ok: false, error: 'Обрану модель керування не знайдено.' };
+    }
+    if (payload.coachId && !this.getCoachById(payload.coachId)) {
+      return { ok: false, error: 'Обраного тренера не знайдено.' };
+    }
+    this.rbacStore.updateUserAccount(accountId, {
+      ...payload,
+      email,
+      name,
+      title: payload.title.trim() || existing.title,
+    });
+    return { ok: true };
+  }
+
+  assignUserRoleModel(accountId: string, roleModelId: string): ActionResult {
+    if (!this.auth.canManageAccess()) {
+      return { ok: false, error: 'Призначати моделі керування може лише Головний адмін.' };
+    }
+    const existing = this.rbacStore.getUserAccountById(accountId);
+    if (!existing) {
+      return { ok: false, error: 'Користувача не знайдено.' };
+    }
+    if (existing.isHeadAdmin) {
+      return { ok: false, error: 'Головний адмін завжди має повний доступ.' };
+    }
+    if (!this.rbacStore.getRoleModelById(roleModelId)) {
+      return { ok: false, error: 'Обрану модель керування не знайдено.' };
+    }
+    this.rbacStore.updateUserAccount(accountId, { roleModelId });
+    return { ok: true };
+  }
+
+  toggleUserAccountActive(accountId: string): ActionResult {
+    if (!this.auth.canManageAccess()) {
+      return { ok: false, error: 'Керувати статусом користувачів може лише Головний адмін.' };
+    }
+    const existing = this.rbacStore.getUserAccountById(accountId);
+    if (!existing) {
+      return { ok: false, error: 'Користувача не знайдено.' };
+    }
+    if (existing.isHeadAdmin) {
+      return { ok: false, error: 'Неможливо деактивувати Головного адміна.' };
+    }
+    this.rbacStore.updateUserAccount(accountId, { active: !existing.active });
+    return { ok: true };
+  }
+
+  deleteUserAccount(accountId: string): ActionResult {
+    if (!this.auth.canManageAccess()) {
+      return { ok: false, error: 'Видаляти користувачів може лише Головний адмін.' };
+    }
+    const existing = this.rbacStore.getUserAccountById(accountId);
+    if (!existing) {
+      return { ok: false, error: 'Користувача не знайдено.' };
+    }
+    if (existing.isHeadAdmin) {
+      return { ok: false, error: 'Неможливо видалити Головного адміна.' };
+    }
+    this.rbacStore.deleteUserAccount(accountId);
+    return { ok: true };
   }
 
   private updateState(updater: (current: CrmState) => CrmState): void {

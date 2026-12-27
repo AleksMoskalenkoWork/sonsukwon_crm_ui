@@ -76,7 +76,7 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
                 <span class="status-badge" [class]="'status-badge status-' + session.status">
                   {{ sessionStatusLabel(session.status) }}
                 </span>
-                @if (session.status === 'scheduled') {
+                @if (session.status === 'scheduled' && auth.canAddAttestationCandidate()) {
                   <button mat-stroked-button type="button" (click)="openAddCandidate(session.id)">
                     <mat-icon aria-hidden="true">person_add</mat-icon>
                     Додати кандидата
@@ -247,7 +247,13 @@ export class AttestationsComponent {
   );
 
   protected candidatesFor(sessionId: string): readonly AttestationCandidate[] {
-    return this.store.attestationCandidates().filter((cand) => cand.sessionId === sessionId);
+    return this.store
+      .attestationCandidates()
+      .filter(
+        (cand) =>
+          cand.sessionId === sessionId &&
+          this.auth.canViewAttestationCandidate(this.store.getAthleteById(cand.athleteId)),
+      );
   }
 
   protected athleteName(athleteId: string): string {
@@ -255,11 +261,10 @@ export class AttestationsComponent {
   }
 
   protected canRemove(cand: AttestationCandidate): boolean {
-    if (this.auth.isHeadAdmin()) {
-      return true;
-    }
-    const athlete = this.store.getAthleteById(cand.athleteId);
-    return Boolean(athlete && this.auth.canEditAthlete(athlete) && cand.outcome === 'registered');
+    return this.auth.canRemoveAttestationCandidate(
+      cand,
+      this.store.getAthleteById(cand.athleteId),
+    );
   }
 
   protected openNewSession(): void {

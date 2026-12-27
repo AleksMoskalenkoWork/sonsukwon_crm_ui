@@ -39,14 +39,14 @@ export interface AthleteDialogData {
     </h2>
     <mat-dialog-content>
       <form [formGroup]="form" class="dialog-form" (ngSubmit)="save()">
-        @if (!auth.isHeadAdmin()) {
+        @if (!auth.canChangeBelt() || !auth.canReassignAthleteCoach()) {
           <div class="role-notice role-notice-warn">
             <mat-icon aria-hidden="true">lock</mat-icon>
             <span>
               {{
                 data.athlete
-                  ? 'Пояс і тренер заблоковані для ролі тренера. Змінювати пояс може тільки Головний адмін.'
-                  : 'Новий спортсмен автоматично отримує пояс 10 куп (Білий) та закріплюється за вами.'
+                  ? 'Поля, обмежені вашою моделлю керування (пояс і/або тренер), заблоковані для редагування.'
+                  : 'Обмежені поля автоматично встановлюються за правилами вашої моделі керування.'
               }}
             </span>
           </div>
@@ -86,8 +86,8 @@ export interface AthleteDialogData {
                 <mat-option [value]="belt.rank">{{ belt.label }} — {{ belt.colorName }}</mat-option>
               }
             </mat-select>
-            @if (!auth.isHeadAdmin()) {
-              <mat-hint>Зміна поясу доступна лише Головному адміну або через атестацію</mat-hint>
+            @if (!auth.canChangeBelt()) {
+              <mat-hint>Зміна поясу недоступна для вашої моделі керування</mat-hint>
             }
           </mat-form-field>
           <div class="preview-chip">
@@ -176,7 +176,7 @@ export class AthleteDialogComponent {
           this.auth.currentCoachId() ??
           this.store.coaches()[0]?.id ??
           '',
-        disabled: !this.auth.isHeadAdmin(),
+        disabled: !this.auth.canReassignAthleteCoach(),
       },
       [Validators.required],
     ),
