@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
@@ -21,7 +22,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
   selector: 'app-ratings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    FormsModule,
+    ReactiveFormsModule,
     MatTabsModule,
     MatTableModule,
     MatFormFieldModule,
@@ -37,10 +38,10 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
         subtitle="Загальний рейтинг спортсменів за зайнятими місцями та за кількістю участей у змаганнях"
       />
 
-      <div class="filter-bar">
+      <form class="filter-bar" [formGroup]="filtersForm" aria-label="Фільтри рейтингу">
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Сезон</mat-label>
-          <mat-select [ngModel]="seasonFilter()" (ngModelChange)="seasonFilter.set($event)">
+          <mat-select formControlName="season">
             <mat-option [value]="allSeasons">Усі сезони</mat-option>
             @for (season of store.seasons(); track season) {
               <mat-option [value]="season">{{ season }}</mat-option>
@@ -50,7 +51,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
 
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Тренер</mat-label>
-          <mat-select [ngModel]="coachFilter()" (ngModelChange)="coachFilter.set($event)">
+          <mat-select formControlName="coachId">
             <mat-option value="all">Усі тренери</mat-option>
             @for (coach of store.coaches(); track coach.id) {
               <mat-option [value]="coach.id">{{ coach.fullName }}</mat-option>
@@ -60,19 +61,24 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
 
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Група поясів</mat-label>
-          <mat-select [ngModel]="beltGroupFilter()" (ngModelChange)="beltGroupFilter.set($event)">
+          <mat-select formControlName="beltGroup">
             <mat-option value="all">Усі пояси</mat-option>
             <mat-option value="color">Кольорові (10–1 куп)</mat-option>
             <mat-option value="dan">Чорні пояси (Дани)</mat-option>
           </mat-select>
         </mat-form-field>
-      </div>
+      </form>
 
       <mat-tab-group class="surface-card" animationDuration="150ms">
         <mat-tab label="За зайнятими місцями">
           <div class="tab-wrap">
             <div class="table-wrapper">
-              <table mat-table [dataSource]="byPlacement()" class="data-table">
+              <table
+                mat-table
+                [dataSource]="byPlacement()"
+                class="data-table"
+                aria-label="Рейтинг спортсменів за зайнятими місцями"
+              >
                 <ng-container matColumnDef="rank">
                   <th mat-header-cell *matHeaderCellDef>#</th>
                   <td mat-cell *matCellDef="let row; let i = index">
@@ -139,7 +145,12 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
         <mat-tab label="За кількістю змагань">
           <div class="tab-wrap">
             <div class="table-wrapper">
-              <table mat-table [dataSource]="byCompetitions()" class="data-table">
+              <table
+                mat-table
+                [dataSource]="byCompetitions()"
+                class="data-table"
+                aria-label="Рейтинг спортсменів за кількістю змагань"
+              >
                 <ng-container matColumnDef="rank">
                   <th mat-header-cell *matHeaderCellDef>#</th>
                   <td mat-cell *matCellDef="let row; let i = index">
@@ -197,15 +208,23 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
   `,
 })
 export class RatingsComponent {
+  private readonly fb = inject(NonNullableFormBuilder);
+
   protected readonly store = inject(CrmStoreService);
   protected readonly allSeasons = ALL_SEASONS;
   protected readonly formatPoints = formatPoints;
 
-  protected readonly seasonFilter = signal<string>(this.store.selectedSeason());
-  protected readonly coachFilter = signal('all');
-  protected readonly beltGroupFilter = signal<'all' | 'color' | 'dan'>('all');
+  protected readonly filtersForm = this.fb.group({
+    season: [this.store.selectedSeason()],
+    coachId: ['all'],
+    beltGroup: this.fb.control<'all' | 'color' | 'dan'>('all'),
+  });
 
-  protected readonly placementColumns = [
+  private readonly filters = toSignal(this.filtersForm.valueChanges, {
+    initialValue: this.filtersForm.getRawValue(),
+  });
+
+  protected readonly placementColumns: readonly string[] = [
     'rank',
     'athlete',
     'belt',
@@ -217,7 +236,7 @@ export class RatingsComponent {
     'points',
   ];
 
-  protected readonly competitionColumns = [
+  protected readonly competitionColumns: readonly string[] = [
     'rank',
     'athlete',
     'belt',
@@ -227,15 +246,17 @@ export class RatingsComponent {
   ];
 
   protected readonly byPlacement = computed(() => {
-    const coachId = this.coachFilter();
-    const beltGroup = this.beltGroupFilter();
+    const f = this.filters();
+    const coachId = f.coachId ?? 'all';
+    const beltGroup = f.beltGroup ?? 'all';
+    const season = f.season ?? this.store.selectedSeason();
     return computeAthleteRatings(
       this.store.athletes(),
       this.store.coaches(),
       this.store.competitions(),
       this.store.results(),
       this.store.seasonApprovals(),
-      this.seasonFilter(),
+      season,
     ).filter((row) => {
       if (coachId !== 'all' && row.athlete.coachId !== coachId) {
         return false;
@@ -254,4 +275,11 @@ export class RatingsComponent {
   protected readonly byCompetitions = computed(() =>
     [...this.byPlacement()].sort(compareByCompetitionsCount),
   );
+
+  constructor() {
+    effect(() => {
+      const globalSeason = this.store.selectedSeason();
+      this.filtersForm.controls.season.setValue(globalSeason);
+    });
+  }
 }

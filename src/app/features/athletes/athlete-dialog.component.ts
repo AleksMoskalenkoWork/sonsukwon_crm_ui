@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
@@ -184,7 +185,9 @@ export class AthleteDialogComponent {
     active: [this.data.athlete?.active ?? true],
   });
 
-  protected readonly previewBelt = computed(() => this.form.controls.beltRank.getRawValue());
+  protected readonly previewBelt = toSignal(this.form.controls.beltRank.valueChanges, {
+    initialValue: this.form.controls.beltRank.getRawValue(),
+  });
 
   protected save(): void {
     if (this.form.invalid) {

@@ -23,7 +23,7 @@ import { AuthService, DEMO_ACCOUNTS, DemoAccount } from '../../core/services/aut
     MatDividerModule,
   ],
   template: `
-    <div class="login-page">
+    <main class="login-page">
       <mat-card class="login-card" appearance="outlined">
         <div class="login-brand">
           <div class="brand-emblem" aria-hidden="true">ITF</div>
@@ -114,7 +114,7 @@ import { AuthService, DEMO_ACCOUNTS, DemoAccount } from '../../core/services/aut
           </div>
         </section>
       </mat-card>
-    </div>
+    </main>
   `,
   styles: `
     .login-page {

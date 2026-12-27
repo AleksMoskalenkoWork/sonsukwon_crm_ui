@@ -108,6 +108,75 @@ export interface SeasonRatingApproval {
   readonly approvedBy: string;
 }
 
+export type AttendanceStatus = 'present' | 'late' | 'excused' | 'absent';
+
+export interface TrainingGroup {
+  readonly id: string;
+  readonly name: string;
+  readonly coachIds: readonly string[];
+  readonly athleteIds: readonly string[];
+  readonly schedule: string;
+  readonly gymLocation: string;
+  readonly ageCategory: string;
+  readonly description: string;
+  readonly active: boolean;
+}
+
+export interface AttendanceRecord {
+  readonly athleteId: string;
+  readonly status: AttendanceStatus;
+  readonly note: string;
+}
+
+export interface AttendanceSession {
+  readonly id: string;
+  readonly groupId: string;
+  readonly date: string;
+  readonly topic: string;
+  readonly markedByUserId: string;
+  readonly markedByName: string;
+  readonly updatedAt: string;
+  readonly records: readonly AttendanceRecord[];
+}
+
+export interface AttendanceSummaryCounts {
+  readonly total: number;
+  readonly present: number;
+  readonly late: number;
+  readonly excused: number;
+  readonly absent: number;
+  readonly attendanceRate: number;
+}
+
+export interface AttendanceReportFilter {
+  readonly dateFrom: string;
+  readonly dateTo: string;
+  readonly groupId: string;
+  readonly coachId: string;
+}
+
+export interface GroupAttendanceReportRow {
+  readonly group: TrainingGroup;
+  readonly coachNames: readonly string[];
+  readonly sessionsCount: number;
+  readonly summary: AttendanceSummaryCounts;
+}
+
+export interface CoachAttendanceReportRow {
+  readonly coach: Coach;
+  readonly assignedGroupsCount: number;
+  readonly assignedGroupNames: readonly string[];
+  readonly sessionsCount: number;
+  readonly summary: AttendanceSummaryCounts;
+}
+
+export interface AthleteAttendanceReportRow {
+  readonly athlete: Athlete;
+  readonly groupNames: readonly string[];
+  readonly sessionsCount: number;
+  readonly summary: AttendanceSummaryCounts;
+}
+
 export interface CrmState {
   readonly version: number;
   readonly seasons: readonly string[];
@@ -119,6 +188,8 @@ export interface CrmState {
   readonly attestationSessions: readonly AttestationSession[];
   readonly attestationCandidates: readonly AttestationCandidate[];
   readonly seasonApprovals: readonly SeasonRatingApproval[];
+  readonly trainingGroups: readonly TrainingGroup[];
+  readonly attendanceSessions: readonly AttendanceSession[];
 }
 
 export interface AthleteRatingRow {

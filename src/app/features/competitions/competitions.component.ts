@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatExpansionModule } from '@angular/material/expansion';
@@ -27,6 +28,10 @@ import {
   getDisciplineLabel,
   getPlacementLabel,
 } from '../../core/utils/scoring.util';
+import {
+  ConfirmDialogComponent,
+  ConfirmDialogData,
+} from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { CompetitionDialogComponent, CompetitionDialogData } from './competition-dialog.component';
 import { ResultDialogComponent, ResultDialogData } from './result-dialog.component';
@@ -36,7 +41,7 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe,
-    FormsModule,
+    ReactiveFormsModule,
     RouterLink,
     MatExpansionModule,
     MatTableModule,
@@ -64,10 +69,10 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
         }
       </app-page-header>
 
-      <div class="filter-bar">
+      <form class="filter-bar" [formGroup]="filtersForm" aria-label="Фільтри змагань">
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Сезон</mat-label>
-          <mat-select [ngModel]="seasonFilter()" (ngModelChange)="seasonFilter.set($event)">
+          <mat-select formControlName="season">
             <mat-option [value]="allSeasons">Усі сезони</mat-option>
             @for (season of store.seasons(); track season) {
               <mat-option [value]="season">{{ season }}</mat-option>
@@ -77,14 +82,14 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
 
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Статус турніру</mat-label>
-          <mat-select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+          <mat-select formControlName="status">
             <mat-option value="all">Усі статуси</mat-option>
             <mat-option value="registration_open">Відкрита реєстрація</mat-option>
             <mat-option value="upcoming">Заплановано</mat-option>
             <mat-option value="completed">Завершено</mat-option>
           </mat-select>
         </mat-form-field>
-      </div>
+      </form>
 
       @if (filteredCompetitions().length === 0) {
         <div class="surface-card empty-state">
@@ -144,7 +149,12 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
 
                 @if (resultsFor(comp.id).length > 0) {
                   <div class="table-wrapper results-table-box">
-                    <table mat-table [dataSource]="resultsFor(comp.id)" class="data-table">
+                    <table
+                      mat-table
+                      [dataSource]="resultsFor(comp.id)"
+                      class="data-table"
+                      [attr.aria-label]="'Результати турніру ' + comp.name"
+                    >
                       <ng-container matColumnDef="athlete">
                         <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
                         <td mat-cell *matCellDef="let res">{{ athleteName(res.athleteId) }}</td>
@@ -178,7 +188,9 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
                       </ng-container>
 
                       <ng-container matColumnDef="actions">
-                        <th mat-header-cell *matHeaderCellDef></th>
+                        <th mat-header-cell *matHeaderCellDef>
+                          <span class="cdk-visually-hidden">Дії</span>
+                        </th>
                         <td mat-cell *matCellDef="let res">
                           @if (auth.canManageCompetitions()) {
                             <div class="actions-cell">
@@ -186,7 +198,7 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
                                 mat-icon-button
                                 type="button"
                                 (click)="openEditResult(comp.id, res)"
-                                aria-label="Редагувати результат"
+                                [attr.aria-label]="'Редагувати результат: ' + athleteName(res.athleteId)"
                               >
                                 <mat-icon aria-hidden="true">edit</mat-icon>
                               </button>
@@ -194,7 +206,7 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
                                 mat-icon-button
                                 type="button"
                                 (click)="deleteResult(res)"
-                                aria-label="Видалити результат"
+                                [attr.aria-label]="'Видалити результат: ' + athleteName(res.athleteId)"
                               >
                                 <mat-icon aria-hidden="true">delete_outline</mat-icon>
                               </button>
@@ -282,20 +294,28 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
   `,
 })
 export class CompetitionsComponent {
+  private readonly fb = inject(NonNullableFormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly store = inject(CrmStoreService);
   protected readonly auth = inject(AuthService);
   protected readonly allSeasons = ALL_SEASONS;
-  protected readonly seasonFilter = signal<string>(ALL_SEASONS);
-  protected readonly statusFilter = signal('all');
+
+  protected readonly filtersForm = this.fb.group({
+    season: [ALL_SEASONS],
+    status: ['all'],
+  });
+
+  private readonly filters = toSignal(this.filtersForm.valueChanges, {
+    initialValue: this.filtersForm.getRawValue(),
+  });
 
   protected readonly levelLabel = getCompetitionLevelLabel;
   protected readonly statusLabel = getCompetitionStatusLabel;
   protected readonly disciplineLabel = getDisciplineLabel;
   protected readonly placementLabel = getPlacementLabel;
-  protected readonly resultColumns = [
+  protected readonly resultColumns: readonly string[] = [
     'athlete',
     'discipline',
     'placement',
@@ -309,8 +329,9 @@ export class CompetitionsComponent {
   );
 
   protected readonly filteredCompetitions = computed(() => {
-    const season = this.seasonFilter();
-    const status = this.statusFilter();
+    const f = this.filters();
+    const season = f.season ?? ALL_SEASONS;
+    const status = f.status ?? 'all';
     return this.store
       .competitions()
       .filter((comp) => {
@@ -404,9 +425,25 @@ export class CompetitionsComponent {
   }
 
   protected deleteResult(result: CompetitionResult): void {
-    const res = this.store.deleteResult(result.id);
-    this.snackBar.open(res.ok ? 'Результат видалено.' : (res.error ?? 'Помилка.'), 'OK', {
-      duration: 2800,
+    const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
+      ConfirmDialogComponent,
+      {
+        data: {
+          title: 'Видалити результат?',
+          message: `Видалити запис результату для спортсмена «${this.athleteName(result.athleteId)}» (${result.categoryLabel})?`,
+          confirmLabel: 'Видалити',
+          destructive: true,
+        },
+      },
+    );
+    ref.afterClosed().subscribe((confirmed) => {
+      if (!confirmed) {
+        return;
+      }
+      const res = this.store.deleteResult(result.id);
+      this.snackBar.open(res.ok ? 'Результат видалено.' : (res.error ?? 'Помилка.'), 'OK', {
+        duration: 2800,
+      });
     });
   }
 }

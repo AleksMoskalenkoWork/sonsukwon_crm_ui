@@ -30,6 +30,13 @@ export const routes: Routes = [
       import('./features/athletes/athletes.component').then((m) => m.AthletesComponent),
   },
   {
+    path: 'groups',
+    title: 'Групи — Sonsukwon ITF CRM',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/groups/groups.component').then((m) => m.GroupsComponent),
+  },
+  {
     path: 'coaches',
     title: 'Тренери — Sonsukwon ITF CRM',
     canActivate: [authGuard],

@@ -1,5 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  AbstractControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -23,6 +31,23 @@ export interface ResultDialogData {
   readonly competitionId: string;
   readonly result: CompetitionResult | null;
 }
+
+const placementCapacityValidator: ValidatorFn = (
+  control: AbstractControl,
+): ValidationErrors | null => {
+  const placement = control.get('placement')?.value;
+  const count = Math.round(Number(control.get('categoryAthletesCount')?.value));
+  if (!Number.isFinite(count)) {
+    return null;
+  }
+  if (placement === 2 && count < 2) {
+    return { placementExceedsCount: 2 };
+  }
+  if (placement === 3 && count < 3) {
+    return { placementExceedsCount: 3 };
+  }
+  return null;
+};
 
 @Component({
   selector: 'app-result-dialog',
@@ -83,6 +108,16 @@ export interface ResultDialogData {
           </mat-form-field>
         </div>
 
+        @if (form.hasError('placementExceedsCount')) {
+          <div class="role-notice role-notice-warn" role="alert">
+            <mat-icon aria-hidden="true">error_outline</mat-icon>
+            <span>
+              Для {{ form.getError('placementExceedsCount') }}-го місця у категорії має бути щонайменше
+              {{ form.getError('placementExceedsCount') }} спортсмени.
+            </span>
+          </div>
+        }
+
         <div class="points-preview">
           <mat-icon aria-hidden="true">calculate</mat-icon>
           <span>Нараховується балів: <strong>{{ previewPoints() }} б.</strong></span>
@@ -117,29 +152,38 @@ export class ResultDialogComponent {
   protected readonly store = inject(CrmStoreService);
   protected readonly disciplines = ALL_DISCIPLINES;
 
-  protected readonly form = this.fb.group({
-    athleteId: [
-      this.data.result?.athleteId ?? this.store.athletes()[0]?.id ?? '',
-      [Validators.required],
-    ],
-    discipline: this.fb.control<CompetitionDiscipline>(
-      this.data.result?.discipline ?? 'sparring',
-      [Validators.required],
-    ),
-    placement: this.fb.control<CompetitionPlacement>(this.data.result?.placement ?? 1, [
-      Validators.required,
-    ]),
-    categoryAthletesCount: [
-      this.data.result?.categoryAthletesCount ?? 2,
-      [Validators.required, Validators.min(1)],
-    ],
-    categoryLabel: [this.data.result?.categoryLabel ?? '', [Validators.required]],
+  protected readonly form = this.fb.group(
+    {
+      athleteId: [
+        this.data.result?.athleteId ?? this.store.athletes()[0]?.id ?? '',
+        [Validators.required],
+      ],
+      discipline: this.fb.control<CompetitionDiscipline>(
+        this.data.result?.discipline ?? 'sparring',
+        [Validators.required],
+      ),
+      placement: this.fb.control<CompetitionPlacement>(this.data.result?.placement ?? 1, [
+        Validators.required,
+      ]),
+      categoryAthletesCount: [
+        this.data.result?.categoryAthletesCount ?? 2,
+        [Validators.required, Validators.min(1)],
+      ],
+      categoryLabel: [this.data.result?.categoryLabel ?? '', [Validators.required]],
+    },
+    { validators: [placementCapacityValidator] },
+  );
+
+  private readonly formValue = toSignal(this.form.valueChanges, {
+    initialValue: this.form.getRawValue(),
   });
 
-  protected previewPoints(): string {
-    const raw = this.form.getRawValue();
-    return formatPoints(calculateCompetitionPoints(raw.placement, Number(raw.categoryAthletesCount)));
-  }
+  protected readonly previewPoints = computed(() => {
+    const val = this.formValue();
+    const placement: CompetitionPlacement = val.placement ?? 1;
+    const count = Math.max(1, Number(val.categoryAthletesCount ?? 1));
+    return formatPoints(calculateCompetitionPoints(placement, count));
+  });
 
   protected save(): void {
     if (this.form.invalid) {

@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -18,6 +19,10 @@ import { AuthService } from '../../core/services/auth.service';
 import { AthletePayload, CrmStoreService } from '../../core/services/crm-store.service';
 import { calculateAge } from '../../core/utils/scoring.util';
 import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badge.component';
+import {
+  ConfirmDialogComponent,
+  ConfirmDialogData,
+} from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.component';
 
@@ -26,7 +31,7 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe,
-    FormsModule,
+    ReactiveFormsModule,
     MatTableModule,
     MatButtonModule,
     MatIconModule,
@@ -50,21 +55,20 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
         </button>
       </app-page-header>
 
-      <div class="filter-bar">
+      <form class="filter-bar" [formGroup]="filtersForm" aria-label="Фільтри спортсменів">
         <mat-form-field appearance="outline" class="filter-field-search">
           <mat-label>Пошук за ПІБ або приміткою</mat-label>
           <mat-icon matPrefix aria-hidden="true">search</mat-icon>
           <input
             matInput
-            [ngModel]="searchTerm()"
-            (ngModelChange)="searchTerm.set($event)"
+            formControlName="searchTerm"
             placeholder="Введіть ім'я..."
           />
         </mat-form-field>
 
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Тренер</mat-label>
-          <mat-select [ngModel]="coachFilter()" (ngModelChange)="coachFilter.set($event)">
+          <mat-select formControlName="coachId">
             <mat-option value="all">Усі тренери</mat-option>
             @for (coach of store.coaches(); track coach.id) {
               <mat-option [value]="coach.id">{{ coach.fullName }}</mat-option>
@@ -74,7 +78,7 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
 
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Пояс</mat-label>
-          <mat-select [ngModel]="beltFilter()" (ngModelChange)="beltFilter.set($event)">
+          <mat-select formControlName="beltRank">
             <mat-option value="all">Усі пояси</mat-option>
             @for (belt of belts; track belt.rank) {
               <mat-option [value]="belt.rank">{{ belt.label }} · {{ belt.colorName }}</mat-option>
@@ -84,7 +88,7 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
 
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Статус</mat-label>
-          <mat-select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+          <mat-select formControlName="status">
             <mat-option value="all">Усі</mat-option>
             <mat-option value="active">Активні</mat-option>
             <mat-option value="inactive">Неактивні</mat-option>
@@ -92,15 +96,11 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
         </mat-form-field>
 
         @if (!auth.isHeadAdmin()) {
-          <mat-slide-toggle
-            class="only-mine-toggle"
-            [ngModel]="onlyMine()"
-            (ngModelChange)="onlyMine.set($event)"
-          >
+          <mat-slide-toggle class="only-mine-toggle" formControlName="onlyMine">
             Тільки мої
           </mat-slide-toggle>
         }
-      </div>
+      </form>
 
       <section class="surface-card">
         <div class="table-meta">
@@ -115,7 +115,12 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
           </div>
         } @else {
           <div class="table-wrapper">
-            <table mat-table [dataSource]="filteredAthletes()" class="data-table">
+            <table
+              mat-table
+              [dataSource]="filteredAthletes()"
+              class="data-table"
+              aria-label="Список спортсменів"
+            >
               <ng-container matColumnDef="fullName">
                 <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
                 <td mat-cell *matCellDef="let athlete">
@@ -182,13 +187,14 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
                         <mat-icon aria-hidden="true">edit</mat-icon>
                       </button>
                     } @else {
-                      <mat-icon
-                        class="locked-icon"
+                      <span
+                        class="locked-icon-wrap"
+                        role="img"
+                        aria-label="Лише перегляд (спортсмен іншого тренера)"
                         matTooltip="Лише перегляд (спортсмен іншого тренера)"
-                        aria-label="Лише перегляд"
                       >
-                        lock
-                      </mat-icon>
+                        <mat-icon class="locked-icon" aria-hidden="true">lock</mat-icon>
+                      </span>
                     }
                     @if (auth.canDeleteAthlete()) {
                       <button
@@ -227,23 +233,31 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
       color: var(--crm-text-muted);
     }
 
+    .locked-icon-wrap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+    }
+
     .locked-icon {
-      color: #8294ad;
+      color: #64748b;
       font-size: 20px;
       width: 20px;
       height: 20px;
-      margin: 10px;
     }
   `,
 })
 export class AthletesComponent {
+  private readonly fb = inject(NonNullableFormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly store = inject(CrmStoreService);
   protected readonly auth = inject(AuthService);
   protected readonly belts = BELT_DEFINITIONS;
-  protected readonly displayedColumns = [
+  protected readonly displayedColumns: readonly string[] = [
     'fullName',
     'belt',
     'weight',
@@ -253,22 +267,29 @@ export class AthletesComponent {
     'actions',
   ];
 
-  protected readonly searchTerm = signal('');
-  protected readonly coachFilter = signal('all');
-  protected readonly beltFilter = signal('all');
-  protected readonly statusFilter = signal<'all' | 'active' | 'inactive'>('all');
-  protected readonly onlyMine = signal(false);
+  protected readonly filtersForm = this.fb.group({
+    searchTerm: [''],
+    coachId: ['all'],
+    beltRank: ['all'],
+    status: this.fb.control<'all' | 'active' | 'inactive'>('all'),
+    onlyMine: [false],
+  });
+
+  private readonly filters = toSignal(this.filtersForm.valueChanges, {
+    initialValue: this.filtersForm.getRawValue(),
+  });
 
   protected readonly coachMap = computed(
     () => new Map(this.store.coaches().map((coach) => [coach.id, coach.fullName])),
   );
 
   protected readonly filteredAthletes = computed(() => {
-    const query = this.searchTerm().trim().toLowerCase();
-    const coachId = this.coachFilter();
-    const belt = this.beltFilter();
-    const status = this.statusFilter();
-    const mineOnly = !this.auth.isHeadAdmin() && this.onlyMine();
+    const f = this.filters();
+    const query = (f.searchTerm ?? '').trim().toLowerCase();
+    const coachId = f.coachId ?? 'all';
+    const belt = f.beltRank ?? 'all';
+    const status = f.status ?? 'all';
+    const mineOnly = !this.auth.isHeadAdmin() && Boolean(f.onlyMine);
     const currentCoachId = this.auth.currentCoachId();
 
     return this.store
@@ -350,11 +371,27 @@ export class AthletesComponent {
   }
 
   protected deleteAthlete(athlete: Athlete): void {
-    const res = this.store.deleteAthlete(athlete.id);
-    this.snackBar.open(
-      res.ok ? `Спортсмена ${athlete.fullName} видалено.` : (res.error ?? 'Помилка видалення.'),
-      'OK',
-      { duration: 3000 },
+    const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
+      ConfirmDialogComponent,
+      {
+        data: {
+          title: 'Видалити спортсмена?',
+          message: `Спортсмена «${athlete.fullName}» буде видалено разом із його результатами, заявками, записами атестації та відвідуваністю.`,
+          confirmLabel: 'Видалити',
+          destructive: true,
+        },
+      },
     );
+    ref.afterClosed().subscribe((confirmed) => {
+      if (!confirmed) {
+        return;
+      }
+      const res = this.store.deleteAthlete(athlete.id);
+      this.snackBar.open(
+        res.ok ? `Спортсмена ${athlete.fullName} видалено.` : (res.error ?? 'Помилка видалення.'),
+        'OK',
+        { duration: 3000 },
+      );
+    });
   }
 }

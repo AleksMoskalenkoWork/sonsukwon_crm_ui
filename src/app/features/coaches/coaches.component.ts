@@ -52,7 +52,12 @@ import { CoachDialogComponent, CoachDialogData } from './coach-dialog.component'
             </div>
 
             <div class="table-wrapper">
-              <table mat-table [dataSource]="coachRatings()" class="data-table">
+              <table
+                mat-table
+                [dataSource]="coachRatings()"
+                class="data-table"
+                aria-label="Рейтинг тренерів"
+              >
                 <ng-container matColumnDef="rank">
                   <th mat-header-cell *matHeaderCellDef>#</th>
                   <td mat-cell *matCellDef="let row; let i = index">
@@ -248,7 +253,7 @@ export class CoachesComponent {
   protected readonly store = inject(CrmStoreService);
   protected readonly auth = inject(AuthService);
   protected readonly formatPoints = formatPoints;
-  protected readonly ratingColumns = ['rank', 'coach', 'athletes', 'medals', 'entries', 'points'];
+  protected readonly ratingColumns: readonly string[] = ['rank', 'coach', 'athletes', 'medals', 'entries', 'points'];
 
   protected readonly coachRatings = computed(() =>
     computeCoachRatings(

@@ -113,4 +113,246 @@ describe('CrmStoreService permissions & workflows', () => {
     );
     expect(ranking.some((row) => row.athlete.id === 'ath-9')).toBe(true);
   });
+
+  it('allows only head admin to create, update, and delete training groups', () => {
+    const coach1 = store.getCoachById('coach-1')!;
+    auth.switchToCoach(coach1);
+    expect(
+      store.addGroup({
+        name: 'Несанкціонована група',
+        coachIds: ['coach-1'],
+        athleteIds: ['ath-1'],
+        schedule: 'Пн',
+        gymLocation: 'Зал',
+        ageCategory: '',
+        description: '',
+        active: true,
+      }).ok,
+    ).toBe(false);
+    expect(store.deleteGroup('grp-1').ok).toBe(false);
+
+    auth.switchToHeadAdmin();
+    const created = store.addGroup({
+      name: 'Вечірня група',
+      coachIds: ['coach-2'],
+      athleteIds: ['ath-5', 'ath-6'],
+      schedule: 'Пн, Пт · 19:00',
+      gymLocation: 'Зал «Оболонь»',
+      ageCategory: '10–14 років',
+      description: 'Тест',
+      active: true,
+    });
+    expect(created.ok).toBe(true);
+    const group = store.trainingGroups().find((g) => g.name === 'Вечірня група')!;
+    expect(group).toBeDefined();
+
+    const updated = store.updateGroup(group.id, {
+      name: 'Вечірня група (оновлено)',
+      coachIds: ['coach-2', 'coach-3'],
+      athleteIds: ['ath-5'],
+      schedule: 'Вт, Чт · 19:00',
+      gymLocation: 'Зал «Оболонь»',
+      ageCategory: '10–14 років',
+      description: '',
+      active: true,
+    });
+    expect(updated.ok).toBe(true);
+    expect(store.getGroupById(group.id)?.coachIds).toEqual(['coach-2', 'coach-3']);
+
+    // Delete cascades attendance sessions
+    expect(
+      store.saveAttendanceSession({
+        groupId: group.id,
+        date: '2026-12-26',
+        topic: 'Тест',
+        records: [{ athleteId: 'ath-5', status: 'present', note: '' }],
+      }).ok,
+    ).toBe(true);
+    expect(store.attendanceSessions().some((s) => s.groupId === group.id)).toBe(true);
+    expect(store.deleteGroup(group.id).ok).toBe(true);
+    expect(store.attendanceSessions().some((s) => s.groupId === group.id)).toBe(false);
+  });
+
+  it('allows only assigned coaches or admin to mark attendance and upserts by group+date', () => {
+    // coach-2 is NOT assigned to grp-1 (assigned: coach-1, coach-3)
+    const coach2 = store.getCoachById('coach-2')!;
+    auth.switchToCoach(coach2);
+    const blocked = store.saveAttendanceSession({
+      groupId: 'grp-1',
+      date: '2026-12-27',
+      topic: 'Спроба без доступу',
+      records: [{ athleteId: 'ath-1', status: 'present', note: '' }],
+    });
+    expect(blocked.ok).toBe(false);
+
+    // coach-3 IS assigned to grp-1
+    const coach3 = store.getCoachById('coach-3')!;
+    auth.switchToCoach(coach3);
+    const first = store.saveAttendanceSession({
+      groupId: 'grp-1',
+      date: '2026-12-27',
+      topic: 'Перший запис',
+      records: [
+        { athleteId: 'ath-1', status: 'present', note: '' },
+        { athleteId: 'ath-2', status: 'absent', note: 'Хвороба' },
+      ],
+    });
+    expect(first.ok).toBe(true);
+
+    // Re-saving same group+date updates instead of duplicating
+    const second = store.saveAttendanceSession({
+      groupId: 'grp-1',
+      date: '2026-12-27',
+      topic: 'Оновлений запис',
+      records: [
+        { athleteId: 'ath-1', status: 'late', note: '5 хв' },
+        { athleteId: 'ath-2', status: 'excused', note: 'Довідка' },
+      ],
+    });
+    expect(second.ok).toBe(true);
+    const matches = store
+      .attendanceSessions()
+      .filter((s) => s.groupId === 'grp-1' && s.date === '2026-12-27');
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.topic).toBe('Оновлений запис');
+    expect(matches[0]?.records[0]?.status).toBe('late');
+
+    // Archived group blocks marking even for head admin
+    auth.switchToHeadAdmin();
+    expect(store.toggleGroupActive('grp-1').ok).toBe(true);
+    expect(
+      store.saveAttendanceSession({
+        groupId: 'grp-1',
+        date: '2026-12-28',
+        topic: 'Архівна група',
+        records: [{ athleteId: 'ath-1', status: 'present', note: '' }],
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('removes deleted athlete from training groups and attendance records', () => {
+    auth.switchToHeadAdmin();
+    expect(store.getGroupById('grp-1')?.athleteIds).toContain('ath-1');
+    expect(
+      store.attendanceSessions().some((s) => s.records.some((r) => r.athleteId === 'ath-1')),
+    ).toBe(true);
+
+    expect(store.deleteAthlete('ath-1').ok).toBe(true);
+    expect(store.getGroupById('grp-1')?.athleteIds).not.toContain('ath-1');
+    expect(
+      store.attendanceSessions().some((s) => s.records.some((r) => r.athleteId === 'ath-1')),
+    ).toBe(false);
+  });
+
+  it('enforces competition date ordering and result placement vs category size', () => {
+    auth.switchToHeadAdmin();
+
+    expect(
+      store.addCompetition({
+        name: 'Некоректний турнір',
+        season: '2026–2027',
+        startDate: '2027-03-10',
+        endDate: '2027-03-09',
+        registrationDeadline: '2027-03-01',
+        location: 'Київ',
+        level: 'club',
+        status: 'upcoming',
+        description: '',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      store.addCompetition({
+        name: 'Некоректний дедлайн',
+        season: '2026–2027',
+        startDate: '2027-03-10',
+        endDate: '2027-03-11',
+        registrationDeadline: '2027-03-12',
+        location: 'Київ',
+        level: 'club',
+        status: 'upcoming',
+        description: '',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      store.addResult({
+        competitionId: 'comp-1',
+        athleteId: 'ath-1',
+        discipline: 'sparring',
+        placement: 2,
+        categoryAthletesCount: 1,
+        categoryLabel: 'Соло',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      store.addResult({
+        competitionId: 'comp-1',
+        athleteId: 'ath-1',
+        discipline: 'sparring',
+        placement: 3,
+        categoryAthletesCount: 2,
+        categoryLabel: 'Пара',
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('blocks applications to completed competitions and candidates on completed attestations', () => {
+    auth.switchToHeadAdmin();
+
+    // comp-1 is completed in seed data
+    expect(
+      store.submitApplication({
+        competitionId: 'comp-1',
+        athleteId: 'ath-3',
+        disciplines: ['sparring'],
+        weightKg: 62.5,
+        comment: '',
+      }).ok,
+    ).toBe(false);
+
+    // att-sess-1 is completed in seed data
+    expect(store.addAttestationCandidate('att-sess-1', 'ath-3', 'Спроба').ok).toBe(false);
+  });
+
+  it('rolls back athlete belt when removing an already-passed attestation candidate', () => {
+    auth.switchToHeadAdmin();
+    expect(store.getAthleteById('ath-2')?.beltRank).toBe('1_gup');
+
+    expect(store.setAttestationOutcome('cand-3', 'passed').ok).toBe(true);
+    expect(store.getAthleteById('ath-2')?.beltRank).toBe('1_dan');
+
+    expect(store.removeAttestationCandidate('cand-3').ok).toBe(true);
+    expect(store.getAthleteById('ath-2')?.beltRank).toBe('1_gup');
+  });
+
+  it('removes empty attendance sessions after deleting the only athlete in that session', () => {
+    auth.switchToHeadAdmin();
+    expect(
+      store.addGroup({
+        name: 'Індивідуальна група',
+        coachIds: ['coach-1'],
+        athleteIds: ['ath-4'],
+        schedule: 'Сб · 10:00',
+        gymLocation: 'Зал «Центр»',
+        ageCategory: '12–14',
+        description: '',
+        active: true,
+      }).ok,
+    ).toBe(true);
+    const group = store.trainingGroups().find((g) => g.name === 'Індивідуальна група')!;
+    expect(
+      store.saveAttendanceSession({
+        groupId: group.id,
+        date: '2026-12-27',
+        topic: 'Індивідуальне тренування',
+        records: [{ athleteId: 'ath-4', status: 'present', note: '' }],
+      }).ok,
+    ).toBe(true);
+    expect(store.attendanceSessions().some((s) => s.groupId === group.id)).toBe(true);
+
+    expect(store.deleteAthlete('ath-4').ok).toBe(true);
+    expect(store.attendanceSessions().some((s) => s.groupId === group.id)).toBe(false);
+  });
 });

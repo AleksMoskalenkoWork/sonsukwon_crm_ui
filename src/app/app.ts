@@ -1,6 +1,8 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
@@ -8,12 +10,15 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { MatTooltipModule } from '@angular/material/tooltip';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { Coach } from './core/models/crm.models';
 import { AuthService } from './core/services/auth.service';
 import { CrmStoreService } from './core/services/crm-store.service';
+import {
+  ConfirmDialogComponent,
+  ConfirmDialogData,
+} from './shared/components/confirm-dialog/confirm-dialog.component';
 
 interface NavItem {
   readonly label: string;
@@ -36,13 +41,13 @@ interface NavItem {
     MatButtonModule,
     MatMenuModule,
     MatDividerModule,
-    MatTooltipModule,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
 export class App {
   private readonly breakpointObserver = inject(BreakpointObserver);
+  private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly router = inject(Router);
 
@@ -54,6 +59,7 @@ export class App {
   protected readonly navItems: readonly NavItem[] = [
     { label: 'Огляд клубу', route: '/dashboard', icon: 'dashboard' },
     { label: 'Спортсмени', route: '/athletes', icon: 'groups' },
+    { label: 'Групи', route: '/groups', icon: 'group_work' },
     { label: 'Тренери', route: '/coaches', icon: 'sports_martial_arts' },
     { label: 'Календар змагань', route: '/competitions', icon: 'event' },
     { label: 'Заявки на турнір', route: '/applications', icon: 'assignment', badge: 'pendingApps' },
@@ -63,14 +69,13 @@ export class App {
   ];
 
   constructor() {
-    const subscription = this.breakpointObserver
+    this.breakpointObserver
       .observe(['(max-width: 960px)'])
+      .pipe(takeUntilDestroyed())
       .subscribe((state) => {
         this.isMobile.set(state.matches);
         this.sidenavOpen.set(!state.matches);
       });
-    // Ensure cleanup only when needed; root component lives for app lifetime.
-    void subscription;
   }
 
   protected toggleSidenav(): void {
@@ -104,8 +109,25 @@ export class App {
   }
 
   protected resetDemoData(): void {
-    this.store.resetDemoData();
-    this.snackBar.open('Демо-дані клубу успішно відновлено.', 'OK', { duration: 2800 });
+    const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
+      ConfirmDialogComponent,
+      {
+        data: {
+          title: 'Скинути демо-дані?',
+          message:
+            'Усі внесені зміни (спортсмени, групи, відвідуваність, результати та заявки) будуть замінені початковими демо-даними.',
+          confirmLabel: 'Скинути дані',
+          destructive: true,
+        },
+      },
+    );
+    ref.afterClosed().subscribe((confirmed) => {
+      if (!confirmed) {
+        return;
+      }
+      this.store.resetDemoData();
+      this.snackBar.open('Демо-дані клубу успішно відновлено.', 'OK', { duration: 2800 });
+    });
   }
 
   protected logout(): void {

@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 
@@ -24,6 +25,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     DatePipe,
     RouterLink,
     MatCardModule,
+    MatChipsModule,
     MatButtonModule,
     MatIconModule,
     PageHeaderComponent,
@@ -35,6 +37,10 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
         title="Огляд клубу «Сонсуквон»"
         [subtitle]="'Оперативний стан спортивного клубу Taekwondo ITF · Сезон ' + store.selectedSeason()"
       >
+        <a mat-stroked-button routerLink="/groups">
+          <mat-icon aria-hidden="true">group_work</mat-icon>
+          Групи та присутність
+        </a>
         <a mat-stroked-button routerLink="/applications">
           <mat-icon aria-hidden="true">assignment</mat-icon>
           Заявки ({{ store.pendingApplicationsCount() }})
@@ -46,41 +52,41 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
       </app-page-header>
 
       <section class="kpi-grid" aria-label="Ключові показники клубу">
-        <div class="kpi-card">
+        <mat-card class="kpi-card" appearance="outlined">
           <span class="kpi-label">
             <mat-icon aria-hidden="true">groups</mat-icon>
             Активні спортсмени
           </span>
           <span class="kpi-value">{{ activeAthletesCount() }}</span>
           <span class="kpi-sub">Усього в базі: {{ store.athletes().length }}</span>
-        </div>
+        </mat-card>
 
-        <div class="kpi-card">
+        <mat-card class="kpi-card" appearance="outlined">
           <span class="kpi-label">
             <mat-icon aria-hidden="true">sports_martial_arts</mat-icon>
             Тренери
           </span>
           <span class="kpi-value">{{ store.activeCoaches().length }}</span>
           <span class="kpi-sub">Лідер сезону: {{ topCoachName() }}</span>
-        </div>
+        </mat-card>
 
-        <div class="kpi-card">
+        <mat-card class="kpi-card" appearance="outlined">
           <span class="kpi-label">
             <mat-icon aria-hidden="true">event</mat-icon>
             Заплановані турніри
           </span>
           <span class="kpi-value">{{ upcomingCompetitions().length }}</span>
           <span class="kpi-sub">Очікують розгляду заявок: {{ store.pendingApplicationsCount() }}</span>
-        </div>
+        </mat-card>
 
-        <div class="kpi-card">
+        <mat-card class="kpi-card" appearance="outlined">
           <span class="kpi-label">
             <mat-icon aria-hidden="true">emoji_events</mat-icon>
             Кращий спортсмен сезону
           </span>
           <span class="kpi-value">{{ seasonLeaderPoints() }}</span>
           <span class="kpi-sub">{{ seasonLeaderName() }}</span>
-        </div>
+        </mat-card>
       </section>
 
       <section class="dashboard-grid">
@@ -152,16 +158,16 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
         </mat-card>
       </section>
 
-      <section class="surface-card quick-rules">
+      <mat-card class="surface-card quick-rules" appearance="outlined">
         <h2 class="rules-title">Система нарахування балів у сезоні</h2>
-        <div class="rules-chips">
-          <div class="rule-item"><strong>1 місце (≥2 спортсмени):</strong> 3 бали</div>
-          <div class="rule-item"><strong>1 місце (1 спортсмен):</strong> 1,5 бали</div>
-          <div class="rule-item"><strong>2 місце:</strong> 2 бали</div>
-          <div class="rule-item"><strong>3 місце:</strong> 1 бал</div>
-          <div class="rule-item"><strong>Без місця:</strong> 0,5 балів</div>
-        </div>
-      </section>
+        <mat-chip-set aria-label="Правила нарахування балів">
+          <mat-chip>1 місце (≥2 спортсмени): 3 бали</mat-chip>
+          <mat-chip>1 місце (1 спортсмен): 1,5 бали</mat-chip>
+          <mat-chip>2 місце: 2 бали</mat-chip>
+          <mat-chip>3 місце: 1 бал</mat-chip>
+          <mat-chip>Без місця: 0,5 балів</mat-chip>
+        </mat-chip-set>
+      </mat-card>
     </div>
   `,
   styles: `
@@ -213,20 +219,6 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
       font-size: 0.95rem;
       font-weight: 700;
       color: var(--crm-navy);
-    }
-
-    .rules-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-
-    .rule-item {
-      padding: 6px 12px;
-      border-radius: 8px;
-      background: var(--crm-surface-alt);
-      border: 1px solid var(--crm-border);
-      font-size: 0.84rem;
     }
   `,
 })

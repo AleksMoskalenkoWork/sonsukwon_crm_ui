@@ -1,8 +1,16 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 
@@ -12,6 +20,28 @@ import { CompetitionPayload, CrmStoreService } from '../../core/services/crm-sto
 export interface CompetitionDialogData {
   readonly competition: Competition | null;
 }
+
+const competitionDatesValidator: ValidatorFn = (
+  control: AbstractControl,
+): ValidationErrors | null => {
+  const startCtrl = control.get('startDate');
+  const endCtrl = control.get('endDate');
+  const deadlineCtrl = control.get('registrationDeadline');
+  const start = typeof startCtrl?.value === 'string' ? startCtrl.value : '';
+  const end = typeof endCtrl?.value === 'string' ? endCtrl.value : '';
+  const deadline = typeof deadlineCtrl?.value === 'string' ? deadlineCtrl.value : '';
+  if (!start) {
+    return null;
+  }
+  const errors: Record<string, true> = {};
+  if (end && end < start) {
+    errors['endBeforeStart'] = true;
+  }
+  if (deadline && deadline > start) {
+    errors['deadlineAfterStart'] = true;
+  }
+  return Object.keys(errors).length > 0 ? errors : null;
+};
 
 @Component({
   selector: 'app-competition-dialog',
@@ -23,6 +53,7 @@ export interface CompetitionDialogData {
     MatInputModule,
     MatSelectModule,
     MatButtonModule,
+    MatIconModule,
   ],
   template: `
     <h2 mat-dialog-title>{{ data.competition ? 'Редагувати змагання' : 'Нове змагання' }}</h2>
@@ -78,6 +109,19 @@ export interface CompetitionDialogData {
           </mat-form-field>
         </div>
 
+        @if (form.hasError('endBeforeStart')) {
+          <div class="role-notice role-notice-warn" role="alert">
+            <mat-icon aria-hidden="true">error_outline</mat-icon>
+            <span>Дата завершення не може бути раніше дати початку.</span>
+          </div>
+        }
+        @if (form.hasError('deadlineAfterStart')) {
+          <div class="role-notice role-notice-warn" role="alert">
+            <mat-icon aria-hidden="true">error_outline</mat-icon>
+            <span>Дедлайн заявок не може бути пізніше дати початку турніру.</span>
+          </div>
+        }
+
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Місце проведення</mat-label>
           <input matInput formControlName="location" />
@@ -104,24 +148,27 @@ export class CompetitionDialogComponent {
 
   protected readonly data = inject<CompetitionDialogData>(MAT_DIALOG_DATA);
 
-  protected readonly form = this.fb.group({
-    name: [this.data.competition?.name ?? '', [Validators.required]],
-    season: [this.data.competition?.season ?? this.store.selectedSeason(), [Validators.required]],
-    level: this.fb.control<CompetitionLevel>(this.data.competition?.level ?? 'regional', [
-      Validators.required,
-    ]),
-    startDate: [this.data.competition?.startDate ?? '2027-02-14', [Validators.required]],
-    endDate: [this.data.competition?.endDate ?? '2027-02-14', [Validators.required]],
-    registrationDeadline: [
-      this.data.competition?.registrationDeadline ?? '2027-02-07',
-      [Validators.required],
-    ],
-    status: this.fb.control<CompetitionStatus>(this.data.competition?.status ?? 'upcoming', [
-      Validators.required,
-    ]),
-    location: [this.data.competition?.location ?? '', [Validators.required]],
-    description: [this.data.competition?.description ?? ''],
-  });
+  protected readonly form = this.fb.group(
+    {
+      name: [this.data.competition?.name ?? '', [Validators.required, Validators.minLength(2)]],
+      season: [this.data.competition?.season ?? this.store.selectedSeason(), [Validators.required]],
+      level: this.fb.control<CompetitionLevel>(this.data.competition?.level ?? 'regional', [
+        Validators.required,
+      ]),
+      startDate: [this.data.competition?.startDate ?? '2027-02-14', [Validators.required]],
+      endDate: [this.data.competition?.endDate ?? '2027-02-14', [Validators.required]],
+      registrationDeadline: [
+        this.data.competition?.registrationDeadline ?? '2027-02-07',
+        [Validators.required],
+      ],
+      status: this.fb.control<CompetitionStatus>(this.data.competition?.status ?? 'upcoming', [
+        Validators.required,
+      ]),
+      location: [this.data.competition?.location ?? '', [Validators.required]],
+      description: [this.data.competition?.description ?? ''],
+    },
+    { validators: [competitionDatesValidator] },
+  );
 
   protected save(): void {
     if (this.form.invalid) {

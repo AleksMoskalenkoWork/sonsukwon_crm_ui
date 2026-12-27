@@ -91,7 +91,12 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
               </div>
 
               <div class="table-wrapper">
-                <table mat-table [dataSource]="seasonBestRows()" class="data-table">
+                <table
+                  mat-table
+                  [dataSource]="seasonBestRows()"
+                  class="data-table"
+                  aria-label="Підтверджений рейтинг кращих спортсменів сезону"
+                >
                   <ng-container matColumnDef="rank">
                     <th mat-header-cell *matHeaderCellDef>#</th>
                     <td mat-cell *matCellDef="let row; let i = index">
@@ -174,7 +179,12 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
             }
 
             <div class="table-wrapper">
-              <table mat-table [dataSource]="allSeasonCandidates()" class="data-table">
+              <table
+                mat-table
+                [dataSource]="allSeasonCandidates()"
+                class="data-table"
+                aria-label="Підтвердження участі в рейтингу сезону"
+              >
                 <ng-container matColumnDef="athlete">
                   <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
                   <td mat-cell *matCellDef="let row">
@@ -210,6 +220,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
                     @if (auth.canApproveSeasonRating()) {
                       <mat-slide-toggle
                         [checked]="row.isApprovedForSeason"
+                        [attr.aria-label]="'Допуск до рейтингу сезону: ' + row.athlete.fullName"
                         (change)="toggleApproval(row.athlete.id, row.athlete.fullName, $event.checked)"
                       >
                         {{ row.isApprovedForSeason ? 'Підтверджено' : 'Не підтверджено' }}
@@ -350,7 +361,7 @@ export class SeasonBestComponent {
   protected readonly auth = inject(AuthService);
   protected readonly formatPoints = formatPoints;
 
-  protected readonly bestColumns = [
+  protected readonly bestColumns: readonly string[] = [
     'rank',
     'athlete',
     'belt',
@@ -363,7 +374,7 @@ export class SeasonBestComponent {
     'points',
   ];
 
-  protected readonly approvalColumns = [
+  protected readonly approvalColumns: readonly string[] = [
     'athlete',
     'belt',
     'competitions',

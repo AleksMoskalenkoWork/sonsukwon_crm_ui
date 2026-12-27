@@ -151,30 +151,39 @@ body {
 .status-active,
 .status-approved,
 .status-passed,
-.status-completed {
+.status-completed,
+.status-present {
   background: var(--crm-success-bg);
   color: var(--crm-success-fg);
 }
 
 .status-pending,
 .status-registration_open,
-.status-scheduled {
+.status-scheduled,
+.status-late {
   background: var(--crm-warn-bg);
   color: var(--crm-warn-fg);
 }
 
 .status-inactive,
 .status-rejected,
-.status-failed {
+.status-failed,
+.status-absent {
   background: var(--crm-danger-bg);
   color: var(--crm-danger-fg);
 }
 
 .status-upcoming,
 .status-registered,
-.status-info {
+.status-info,
+.status-excused {
   background: var(--crm-info-bg);
   color: var(--crm-info-fg);
+}
+
+.status-archived {
+  background: var(--crm-surface-alt);
+  color: var(--crm-text-muted);
 }
 
 .empty-state {
@@ -297,5 +306,34 @@ body {
 
   .form-row-2 {
     grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  mat-sidenav,
+  .top-toolbar,
+  .coach-mode-bar,
+  .no-print,
+  mat-tab-header {
+    display: none !important;
+  }
+
+  .page-container {
+    max-width: none;
+    padding: 0;
+  }
+
+  .surface-card,
+  .kpi-card {
+    border-color: #cbd5e1;
+    break-inside: avoid;
+  }
+
+  .table-wrapper {
+    overflow: visible;
+  }
+
+  .data-table {
+    min-width: 0;
   }
 }

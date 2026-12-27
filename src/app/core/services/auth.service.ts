@@ -6,6 +6,7 @@ import {
   Athlete,
   Coach,
   TournamentApplication,
+  TrainingGroup,
 } from '../models/crm.models';
 
 const ACTIVE_USER_STORAGE_KEY = 'sonsukwon_active_user_v1';
@@ -71,16 +72,23 @@ export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
 ];
 
 function isActiveUser(value: unknown): value is ActiveUser {
-  if (typeof value !== 'object' || value === null) {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('id' in value) ||
+    !('name' in value) ||
+    !('role' in value) ||
+    !('coachId' in value) ||
+    !('title' in value)
+  ) {
     return false;
   }
-  const record = value as Record<string, unknown>;
   return (
-    typeof record['id'] === 'string' &&
-    typeof record['name'] === 'string' &&
-    (record['role'] === 'head_admin' || record['role'] === 'coach') &&
-    (typeof record['coachId'] === 'string' || record['coachId'] === null) &&
-    typeof record['title'] === 'string'
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    (value.role === 'head_admin' || value.role === 'coach') &&
+    (typeof value.coachId === 'string' || value.coachId === null) &&
+    typeof value.title === 'string'
   );
 }
 
@@ -208,6 +216,30 @@ export class AuthService {
 
   canApproveSeasonRating(): boolean {
     return this.isHeadAdmin();
+  }
+
+  canManageGroups(): boolean {
+    return this.isHeadAdmin();
+  }
+
+  canViewAttendanceReport(): boolean {
+    return this.isHeadAdmin();
+  }
+
+  isAssignedToGroup(group: TrainingGroup): boolean {
+    const coachId = this.currentCoachId();
+    return Boolean(coachId && group.coachIds.includes(coachId));
+  }
+
+  canMarkAttendanceForGroup(group: TrainingGroup): boolean {
+    if (!this.isAuthenticated() || !group.active) {
+      return false;
+    }
+    if (this.isHeadAdmin()) {
+      return true;
+    }
+    const coachId = this.currentCoachId();
+    return Boolean(coachId && group.coachIds.includes(coachId));
   }
 
   private setUser(user: ActiveUser): void {

@@ -1,12 +1,11 @@
 @if (auth.currentUser(); as user) {
+  <a class="skip-link" href="#main-content">Перейти до основного вмісту</a>
   <mat-sidenav-container class="app-container">
     <mat-sidenav
       class="app-sidenav"
       [mode]="isMobile() ? 'over' : 'side'"
       [opened]="sidenavOpen()"
       (closedStart)="sidenavOpen.set(false)"
-      role="navigation"
-      aria-label="Головна навігація"
     >
       <div class="brand-block">
         <div class="brand-emblem" aria-hidden="true">ITF</div>
@@ -16,20 +15,23 @@
         </div>
       </div>
 
-      <mat-nav-list class="nav-list">
+      <mat-nav-list class="nav-list" aria-label="Головна навігація">
         @for (item of navItems; track item.route) {
           <a
             mat-list-item
             class="nav-item"
             [routerLink]="item.route"
             routerLinkActive="nav-item-active"
+            #rla="routerLinkActive"
+            [attr.aria-current]="rla.isActive ? 'page' : null"
             (click)="onNavClick()"
           >
             <mat-icon matListItemIcon aria-hidden="true">{{ item.icon }}</mat-icon>
             <span matListItemTitle class="nav-label">{{ item.label }}</span>
             @if (item.badge === 'pendingApps' && store.pendingApplicationsCount() > 0) {
-              <span matListItemMeta class="nav-badge" aria-label="Заявок на розгляді">
+              <span matListItemMeta class="nav-badge">
                 {{ store.pendingApplicationsCount() }}
+                <span class="cdk-visually-hidden"> заявок на розгляді</span>
               </span>
             }
           </a>
@@ -69,10 +71,10 @@
           type="button"
           class="toolbar-chip-btn"
           [matMenuTriggerFor]="seasonMenu"
-          aria-label="Обрати сезон"
         >
           <mat-icon aria-hidden="true">calendar_today</mat-icon>
-          <span>Сезон {{ store.selectedSeason() }}</span>
+          <span class="season-btn-label">Сезон {{ store.selectedSeason() }}</span>
+          <span class="cdk-visually-hidden"> — обрати сезон</span>
         </button>
         <mat-menu #seasonMenu="matMenu">
           @for (season of store.seasons(); track season) {
@@ -91,7 +93,6 @@
           class="role-switcher-btn"
           [class.role-switcher-coach]="!auth.isHeadAdmin()"
           [matMenuTriggerFor]="roleMenu"
-          aria-label="Меню користувача та ролей"
         >
           <mat-icon aria-hidden="true">
             {{ auth.isHeadAdmin() ? 'shield' : 'person' }}
@@ -99,6 +100,7 @@
           <span class="role-btn-label">
             {{ auth.isHeadAdmin() ? 'Головний адмін' : 'Тренер: ' + user.name }}
           </span>
+          <span class="cdk-visually-hidden"> — меню користувача та ролей</span>
           <mat-icon aria-hidden="true">expand_more</mat-icon>
         </button>
         <mat-menu #roleMenu="matMenu">
@@ -133,12 +135,12 @@
         <div class="coach-mode-bar" role="status">
           <mat-icon aria-hidden="true">lock</mat-icon>
           <span>
-            Режим тренера ({{ user.name }}): внесення та редагування анкет лише власних спортсменів. Зміна поясу доступна тільки Головному адміну.
+            Режим тренера ({{ user.name }}): внесення та редагування анкет лише власних спортсменів. Відмітка присутності — у закріплених групах. Зміна поясу доступна тільки Головному адміну.
           </span>
         </div>
       }
 
-      <main class="main-outlet">
+      <main class="main-outlet" id="main-content" tabindex="-1">
         <router-outlet />
       </main>
     </mat-sidenav-content>

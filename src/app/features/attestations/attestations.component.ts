@@ -76,10 +76,12 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
                 <span class="status-badge" [class]="'status-badge status-' + session.status">
                   {{ sessionStatusLabel(session.status) }}
                 </span>
-                <button mat-stroked-button type="button" (click)="openAddCandidate(session.id)">
-                  <mat-icon aria-hidden="true">person_add</mat-icon>
-                  Додати кандидата
-                </button>
+                @if (session.status === 'scheduled') {
+                  <button mat-stroked-button type="button" (click)="openAddCandidate(session.id)">
+                    <mat-icon aria-hidden="true">person_add</mat-icon>
+                    Додати кандидата
+                  </button>
+                }
                 @if (auth.canManageAttestationSessions()) {
                   <button mat-button type="button" (click)="toggleSessionStatus(session)">
                     {{ session.status === 'scheduled' ? 'Завершити' : 'Відновити' }}
@@ -96,7 +98,12 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
                 </div>
               } @else {
                 <div class="table-wrapper">
-                  <table mat-table [dataSource]="candidatesFor(session.id)" class="data-table">
+                  <table
+                    mat-table
+                    [dataSource]="candidatesFor(session.id)"
+                    class="data-table"
+                    [attr.aria-label]="'Кандидати: ' + session.title"
+                  >
                     <ng-container matColumnDef="athlete">
                       <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
                       <td mat-cell *matCellDef="let cand">
@@ -137,7 +144,7 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
                               type="button"
                               (click)="setOutcome(cand, 'passed')"
                               matTooltip="Склав(ла) — автоматично підвищити пояс"
-                              aria-label="Позначити склав"
+                              [attr.aria-label]="'Позначити склав: ' + athleteName(cand.athleteId)"
                             >
                               <mat-icon aria-hidden="true">check_circle</mat-icon>
                             </button>
@@ -146,7 +153,7 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
                               type="button"
                               (click)="setOutcome(cand, 'failed')"
                               matTooltip="Не склав(ла)"
-                              aria-label="Позначити не склав"
+                              [attr.aria-label]="'Позначити не склав: ' + athleteName(cand.athleteId)"
                             >
                               <mat-icon aria-hidden="true">cancel</mat-icon>
                             </button>
@@ -157,7 +164,7 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
                               type="button"
                               (click)="removeCandidate(cand)"
                               matTooltip="Видалити з атестації"
-                              aria-label="Видалити кандидата"
+                              [attr.aria-label]="'Видалити кандидата: ' + athleteName(cand.athleteId)"
                             >
                               <mat-icon aria-hidden="true">delete_outline</mat-icon>
                             </button>
@@ -233,7 +240,7 @@ export class AttestationsComponent {
   protected readonly auth = inject(AuthService);
   protected readonly sessionStatusLabel = getAttestationStatusLabel;
   protected readonly outcomeLabel = getAttestationOutcomeLabel;
-  protected readonly displayedColumns = ['athlete', 'transition', 'outcome', 'actions'];
+  protected readonly displayedColumns: readonly string[] = ['athlete', 'transition', 'outcome', 'actions'];
 
   protected readonly sortedSessions = computed(() =>
     [...this.store.attestationSessions()].sort((a, b) => b.date.localeCompare(a.date)),

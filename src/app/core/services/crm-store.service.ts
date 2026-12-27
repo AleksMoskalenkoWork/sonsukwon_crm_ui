@@ -6,6 +6,8 @@ import {
   ActionResult,
   ApplicationStatus,
   Athlete,
+  AttendanceRecord,
+  AttendanceSession,
   AttestationCandidate,
   AttestationOutcome,
   AttestationSession,
@@ -16,6 +18,7 @@ import {
   CompetitionResult,
   CrmState,
   TournamentApplication,
+  TrainingGroup,
 } from '../models/crm.models';
 import { ALL_SEASONS } from '../utils/scoring.util';
 import { AuthService } from './auth.service';
@@ -81,22 +84,56 @@ export interface AttestationSessionPayload {
   readonly status: AttestationSession['status'];
 }
 
+export interface TrainingGroupPayload {
+  readonly name: string;
+  readonly coachIds: readonly string[];
+  readonly athleteIds: readonly string[];
+  readonly schedule: string;
+  readonly gymLocation: string;
+  readonly ageCategory: string;
+  readonly description: string;
+  readonly active: boolean;
+}
+
+export interface SaveAttendanceSessionPayload {
+  readonly groupId: string;
+  readonly date: string;
+  readonly topic: string;
+  readonly records: readonly AttendanceRecord[];
+}
+
 function isValidCrmState(value: unknown): value is CrmState {
-  if (typeof value !== 'object' || value === null) {
+  if (
+    typeof value !== 'object' ||
+    value === null ||
+    !('version' in value) ||
+    !('seasons' in value) ||
+    !('coaches' in value) ||
+    !('athletes' in value) ||
+    !('competitions' in value) ||
+    !('results' in value) ||
+    !('applications' in value) ||
+    !('attestationSessions' in value) ||
+    !('attestationCandidates' in value) ||
+    !('seasonApprovals' in value) ||
+    !('trainingGroups' in value) ||
+    !('attendanceSessions' in value)
+  ) {
     return false;
   }
-  const candidate = value as Record<string, unknown>;
   return (
-    candidate['version'] === CURRENT_SCHEMA_VERSION &&
-    Array.isArray(candidate['seasons']) &&
-    Array.isArray(candidate['coaches']) &&
-    Array.isArray(candidate['athletes']) &&
-    Array.isArray(candidate['competitions']) &&
-    Array.isArray(candidate['results']) &&
-    Array.isArray(candidate['applications']) &&
-    Array.isArray(candidate['attestationSessions']) &&
-    Array.isArray(candidate['attestationCandidates']) &&
-    Array.isArray(candidate['seasonApprovals'])
+    value.version === CURRENT_SCHEMA_VERSION &&
+    Array.isArray(value.seasons) &&
+    Array.isArray(value.coaches) &&
+    Array.isArray(value.athletes) &&
+    Array.isArray(value.competitions) &&
+    Array.isArray(value.results) &&
+    Array.isArray(value.applications) &&
+    Array.isArray(value.attestationSessions) &&
+    Array.isArray(value.attestationCandidates) &&
+    Array.isArray(value.seasonApprovals) &&
+    Array.isArray(value.trainingGroups) &&
+    Array.isArray(value.attendanceSessions)
   );
 }
 
@@ -138,6 +175,11 @@ export class CrmStoreService {
   readonly attestationSessions = computed(() => this.stateSignal().attestationSessions);
   readonly attestationCandidates = computed(() => this.stateSignal().attestationCandidates);
   readonly seasonApprovals = computed(() => this.stateSignal().seasonApprovals);
+  readonly trainingGroups = computed(() => this.stateSignal().trainingGroups);
+  readonly activeTrainingGroups = computed(() =>
+    this.stateSignal().trainingGroups.filter((group) => group.active),
+  );
+  readonly attendanceSessions = computed(() => this.stateSignal().attendanceSessions);
   readonly seasons = computed(() => this.stateSignal().seasons);
   readonly selectedSeason = this.selectedSeasonSignal.asReadonly();
 
@@ -164,18 +206,33 @@ export class CrmStoreService {
     return this.stateSignal().competitions.find((comp) => comp.id === competitionId);
   }
 
+  getGroupById(groupId: string): TrainingGroup | undefined {
+    return this.stateSignal().trainingGroups.find((group) => group.id === groupId);
+  }
+
   addAthlete(payload: AthletePayload): ActionResult {
+    if (!this.auth.canCreateAthlete()) {
+      return { ok: false, error: 'Необхідно увійти в систему.' };
+    }
+    const fullName = payload.fullName.trim();
+    if (fullName.length < 2) {
+      return { ok: false, error: 'Вкажіть ПІБ спортсмена (щонайменше 2 символи).' };
+    }
+    const weightKg = Number(payload.weightKg);
+    if (!Number.isFinite(weightKg) || weightKg < 10 || weightKg > 180) {
+      return { ok: false, error: 'Вкажіть коректну вагу від 10 до 180 кг.' };
+    }
     const isAdmin = this.auth.isHeadAdmin();
     const coachId = isAdmin ? payload.coachId : this.auth.currentCoachId();
-    if (!coachId) {
+    if (!coachId || !this.stateSignal().coaches.some((coach) => coach.id === coachId)) {
       return { ok: false, error: 'Не визначено тренера для нового спортсмена.' };
     }
     const beltRank: BeltRank = isAdmin ? payload.beltRank : '10_gup';
     const newAthlete: Athlete = {
       id: generateId('ath'),
-      fullName: payload.fullName.trim(),
+      fullName,
       birthDate: payload.birthDate,
-      weightKg: Number(payload.weightKg),
+      weightKg,
       beltRank,
       coachId,
       active: payload.active,
@@ -197,15 +254,27 @@ export class CrmStoreService {
     if (!this.auth.canEditAthlete(existing)) {
       return { ok: false, error: 'Ви можете редагувати анкети лише власних спортсменів.' };
     }
+    const fullName = payload.fullName.trim();
+    if (fullName.length < 2) {
+      return { ok: false, error: 'Вкажіть ПІБ спортсмена (щонайменше 2 символи).' };
+    }
+    const weightKg = Number(payload.weightKg);
+    if (!Number.isFinite(weightKg) || weightKg < 10 || weightKg > 180) {
+      return { ok: false, error: 'Вкажіть коректну вагу від 10 до 180 кг.' };
+    }
     const isAdmin = this.auth.isHeadAdmin();
+    const nextCoachId = isAdmin ? payload.coachId : existing.coachId;
+    if (!this.stateSignal().coaches.some((coach) => coach.id === nextCoachId)) {
+      return { ok: false, error: 'Обраного тренера не знайдено.' };
+    }
     const updated: Athlete = {
       ...existing,
-      fullName: payload.fullName.trim(),
+      fullName,
       birthDate: payload.birthDate,
-      weightKg: Number(payload.weightKg),
+      weightKg,
       // Coaches can never change belt rank or reassign coach.
       beltRank: isAdmin ? payload.beltRank : existing.beltRank,
-      coachId: isAdmin ? payload.coachId : existing.coachId,
+      coachId: nextCoachId,
       active: payload.active,
       phone: payload.phone.trim(),
       notes: payload.notes.trim(),
@@ -230,6 +299,16 @@ export class CrmStoreService {
         (cand) => cand.athleteId !== athleteId,
       ),
       seasonApprovals: state.seasonApprovals.filter((appr) => appr.athleteId !== athleteId),
+      trainingGroups: state.trainingGroups.map((group) => ({
+        ...group,
+        athleteIds: group.athleteIds.filter((id) => id !== athleteId),
+      })),
+      attendanceSessions: state.attendanceSessions
+        .map((session) => ({
+          ...session,
+          records: session.records.filter((record) => record.athleteId !== athleteId),
+        }))
+        .filter((session) => session.records.length > 0),
     }));
     return { ok: true };
   }
@@ -286,9 +365,19 @@ export class CrmStoreService {
     if (!this.auth.canManageCompetitions()) {
       return { ok: false, error: 'Створювати змагання може лише Головний адмін.' };
     }
+    const name = payload.name.trim();
+    if (name.length < 2) {
+      return { ok: false, error: 'Вкажіть назву турніру (щонайменше 2 символи).' };
+    }
+    if (payload.endDate < payload.startDate) {
+      return { ok: false, error: 'Дата завершення не може бути раніше дати початку.' };
+    }
+    if (payload.registrationDeadline > payload.startDate) {
+      return { ok: false, error: 'Дедлайн заявок не може бути пізніше дати початку турніру.' };
+    }
     const newCompetition: Competition = {
       id: generateId('comp'),
-      name: payload.name.trim(),
+      name,
       season: payload.season,
       startDate: payload.startDate,
       endDate: payload.endDate,
@@ -316,9 +405,19 @@ export class CrmStoreService {
     if (!existing) {
       return { ok: false, error: 'Змагання не знайдено.' };
     }
+    const name = payload.name.trim();
+    if (name.length < 2) {
+      return { ok: false, error: 'Вкажіть назву турніру (щонайменше 2 символи).' };
+    }
+    if (payload.endDate < payload.startDate) {
+      return { ok: false, error: 'Дата завершення не може бути раніше дати початку.' };
+    }
+    if (payload.registrationDeadline > payload.startDate) {
+      return { ok: false, error: 'Дедлайн заявок не може бути пізніше дати початку турніру.' };
+    }
     const updated: Competition = {
       ...existing,
-      name: payload.name.trim(),
+      name,
       season: payload.season,
       startDate: payload.startDate,
       endDate: payload.endDate,
@@ -344,13 +443,32 @@ export class CrmStoreService {
     if (!this.auth.canManageCompetitions()) {
       return { ok: false, error: 'Вносити результати може лише Головний адмін.' };
     }
+    if (!this.getCompetitionById(payload.competitionId)) {
+      return { ok: false, error: 'Змагання не знайдено.' };
+    }
+    if (!this.getAthleteById(payload.athleteId)) {
+      return { ok: false, error: 'Спортсмена не знайдено.' };
+    }
+    const categoryAthletesCount = Math.max(1, Math.round(Number(payload.categoryAthletesCount)));
+    if (payload.placement === 2 && categoryAthletesCount < 2) {
+      return {
+        ok: false,
+        error: 'Для 2-го місця у категорії має бути щонайменше 2 спортсмени.',
+      };
+    }
+    if (payload.placement === 3 && categoryAthletesCount < 3) {
+      return {
+        ok: false,
+        error: 'Для 3-го місця у категорії має бути щонайменше 3 спортсмени.',
+      };
+    }
     const newResult: CompetitionResult = {
       id: generateId('res'),
       competitionId: payload.competitionId,
       athleteId: payload.athleteId,
       discipline: payload.discipline,
       placement: payload.placement,
-      categoryAthletesCount: Math.max(1, Math.round(Number(payload.categoryAthletesCount))),
+      categoryAthletesCount,
       categoryLabel: payload.categoryLabel.trim(),
     };
     this.updateState((state) => ({
@@ -364,6 +482,25 @@ export class CrmStoreService {
     if (!this.auth.canManageCompetitions()) {
       return { ok: false, error: 'Редагувати результати може лише Головний адмін.' };
     }
+    if (!this.getCompetitionById(payload.competitionId)) {
+      return { ok: false, error: 'Змагання не знайдено.' };
+    }
+    if (!this.getAthleteById(payload.athleteId)) {
+      return { ok: false, error: 'Спортсмена не знайдено.' };
+    }
+    const categoryAthletesCount = Math.max(1, Math.round(Number(payload.categoryAthletesCount)));
+    if (payload.placement === 2 && categoryAthletesCount < 2) {
+      return {
+        ok: false,
+        error: 'Для 2-го місця у категорії має бути щонайменше 2 спортсмени.',
+      };
+    }
+    if (payload.placement === 3 && categoryAthletesCount < 3) {
+      return {
+        ok: false,
+        error: 'Для 3-го місця у категорії має бути щонайменше 3 спортсмени.',
+      };
+    }
     this.updateState((state) => ({
       ...state,
       results: state.results.map((item) =>
@@ -373,7 +510,7 @@ export class CrmStoreService {
               athleteId: payload.athleteId,
               discipline: payload.discipline,
               placement: payload.placement,
-              categoryAthletesCount: Math.max(1, Math.round(Number(payload.categoryAthletesCount))),
+              categoryAthletesCount,
               categoryLabel: payload.categoryLabel.trim(),
             }
           : item,
@@ -394,6 +531,13 @@ export class CrmStoreService {
   }
 
   submitApplication(payload: ApplicationPayload): ActionResult {
+    const competition = this.getCompetitionById(payload.competitionId);
+    if (!competition) {
+      return { ok: false, error: 'Змагання не знайдено.' };
+    }
+    if (competition.status === 'completed') {
+      return { ok: false, error: 'Подача заявок на завершений турнір закрита.' };
+    }
     const athlete = this.getAthleteById(payload.athleteId);
     if (!athlete) {
       return { ok: false, error: 'Спортсмена не знайдено.' };
@@ -406,6 +550,10 @@ export class CrmStoreService {
     }
     if (payload.disciplines.length === 0) {
       return { ok: false, error: 'Оберіть хоча б одну дисципліну.' };
+    }
+    const weightKg = Number(payload.weightKg);
+    if (!Number.isFinite(weightKg) || weightKg < 10 || weightKg > 180) {
+      return { ok: false, error: 'Вкажіть коректну вагу від 10 до 180 кг.' };
     }
     const duplicate = this.stateSignal().applications.some(
       (app) =>
@@ -427,7 +575,7 @@ export class CrmStoreService {
       submittedByCoachId: user.coachId,
       submittedByName: user.name,
       disciplines: [...payload.disciplines],
-      weightKg: Number(payload.weightKg),
+      weightKg,
       status: this.auth.isHeadAdmin() ? 'approved' : 'pending',
       comment: payload.comment.trim(),
       createdAt: new Date().toISOString(),
@@ -503,6 +651,13 @@ export class CrmStoreService {
   }
 
   addAttestationCandidate(sessionId: string, athleteId: string, notes: string): ActionResult {
+    const session = this.stateSignal().attestationSessions.find((item) => item.id === sessionId);
+    if (!session) {
+      return { ok: false, error: 'Сесію атестації не знайдено.' };
+    }
+    if (session.status === 'completed') {
+      return { ok: false, error: 'Неможливо додати кандидата до завершеної атестації.' };
+    }
     const athlete = this.getAthleteById(athleteId);
     if (!athlete) {
       return { ok: false, error: 'Спортсмена не знайдено.' };
@@ -601,6 +756,13 @@ export class CrmStoreService {
     }
     this.updateState((state) => ({
       ...state,
+      athletes: candidate.beltApplied
+        ? state.athletes.map((item) =>
+            item.id === candidate.athleteId && item.beltRank === candidate.targetBelt
+              ? { ...item, beltRank: candidate.currentBelt }
+              : item,
+          )
+        : state.athletes,
       attestationCandidates: state.attestationCandidates.filter((item) => item.id !== candidateId),
     }));
     return { ok: true };
@@ -644,6 +806,210 @@ export class CrmStoreService {
         ),
       };
     });
+    return { ok: true };
+  }
+
+  addGroup(payload: TrainingGroupPayload): ActionResult {
+    if (!this.auth.canManageGroups()) {
+      return { ok: false, error: 'Створювати групи може лише Головний адмін.' };
+    }
+    const name = payload.name.trim();
+    if (!name) {
+      return { ok: false, error: 'Вкажіть назву групи.' };
+    }
+    const validCoachIds = new Set(this.stateSignal().coaches.map((coach) => coach.id));
+    const coachIds = Array.from(new Set(payload.coachIds)).filter((id) => validCoachIds.has(id));
+    if (coachIds.length === 0) {
+      return { ok: false, error: 'Закріпіть хоча б одного тренера за групою.' };
+    }
+    const validAthleteIds = new Set(this.stateSignal().athletes.map((athlete) => athlete.id));
+    const athleteIds = Array.from(new Set(payload.athleteIds)).filter((id) =>
+      validAthleteIds.has(id),
+    );
+    const newGroup: TrainingGroup = {
+      id: generateId('grp'),
+      name,
+      coachIds,
+      athleteIds,
+      schedule: payload.schedule.trim(),
+      gymLocation: payload.gymLocation.trim(),
+      ageCategory: payload.ageCategory.trim(),
+      description: payload.description.trim(),
+      active: payload.active,
+    };
+    this.updateState((state) => ({
+      ...state,
+      trainingGroups: [...state.trainingGroups, newGroup],
+    }));
+    return { ok: true };
+  }
+
+  updateGroup(groupId: string, payload: TrainingGroupPayload): ActionResult {
+    if (!this.auth.canManageGroups()) {
+      return { ok: false, error: 'Редагувати групи може лише Головний адмін.' };
+    }
+    const existing = this.getGroupById(groupId);
+    if (!existing) {
+      return { ok: false, error: 'Групу не знайдено.' };
+    }
+    const name = payload.name.trim();
+    if (!name) {
+      return { ok: false, error: 'Вкажіть назву групи.' };
+    }
+    const validCoachIds = new Set(this.stateSignal().coaches.map((coach) => coach.id));
+    const coachIds = Array.from(new Set(payload.coachIds)).filter((id) => validCoachIds.has(id));
+    if (coachIds.length === 0) {
+      return { ok: false, error: 'Закріпіть хоча б одного тренера за групою.' };
+    }
+    const validAthleteIds = new Set(this.stateSignal().athletes.map((athlete) => athlete.id));
+    const athleteIds = Array.from(new Set(payload.athleteIds)).filter((id) =>
+      validAthleteIds.has(id),
+    );
+    const updated: TrainingGroup = {
+      ...existing,
+      name,
+      coachIds,
+      athleteIds,
+      schedule: payload.schedule.trim(),
+      gymLocation: payload.gymLocation.trim(),
+      ageCategory: payload.ageCategory.trim(),
+      description: payload.description.trim(),
+      active: payload.active,
+    };
+    this.updateState((state) => ({
+      ...state,
+      trainingGroups: state.trainingGroups.map((item) => (item.id === groupId ? updated : item)),
+    }));
+    return { ok: true };
+  }
+
+  toggleGroupActive(groupId: string): ActionResult {
+    if (!this.auth.canManageGroups()) {
+      return { ok: false, error: 'Змінювати статус групи може лише Головний адмін.' };
+    }
+    const existing = this.getGroupById(groupId);
+    if (!existing) {
+      return { ok: false, error: 'Групу не знайдено.' };
+    }
+    this.updateState((state) => ({
+      ...state,
+      trainingGroups: state.trainingGroups.map((item) =>
+        item.id === groupId ? { ...item, active: !item.active } : item,
+      ),
+    }));
+    return { ok: true };
+  }
+
+  deleteGroup(groupId: string): ActionResult {
+    if (!this.auth.canManageGroups()) {
+      return { ok: false, error: 'Видаляти групи може лише Головний адмін.' };
+    }
+    this.updateState((state) => ({
+      ...state,
+      trainingGroups: state.trainingGroups.filter((item) => item.id !== groupId),
+      attendanceSessions: state.attendanceSessions.filter((session) => session.groupId !== groupId),
+    }));
+    return { ok: true };
+  }
+
+  saveAttendanceSession(payload: SaveAttendanceSessionPayload): ActionResult {
+    const group = this.getGroupById(payload.groupId);
+    if (!group) {
+      return { ok: false, error: 'Групу не знайдено.' };
+    }
+    if (!group.active) {
+      return { ok: false, error: 'Неможливо відмічати присутність в архівній групі.' };
+    }
+    if (!this.auth.canMarkAttendanceForGroup(group)) {
+      return {
+        ok: false,
+        error:
+          'Відмічати присутність можуть лише закріплені за групою тренери або Головний адмін.',
+      };
+    }
+    const date = payload.date.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return { ok: false, error: 'Вкажіть коректну дату тренування.' };
+    }
+    const dedupMap = new Map<string, AttendanceRecord>();
+    for (const record of payload.records) {
+      dedupMap.set(record.athleteId, {
+        athleteId: record.athleteId,
+        status: record.status,
+        note: record.note.trim(),
+      });
+    }
+    const records = Array.from(dedupMap.values());
+    if (records.length === 0) {
+      return { ok: false, error: 'У групі немає спортсменів для відмітки присутності.' };
+    }
+    const user = this.auth.currentUser();
+    if (!user) {
+      return { ok: false, error: 'Необхідно увійти в систему.' };
+    }
+    const updatedAt = new Date().toISOString();
+    const topic = payload.topic.trim();
+
+    this.updateState((state) => {
+      const existing = state.attendanceSessions.find(
+        (session) => session.groupId === payload.groupId && session.date === date,
+      );
+      if (existing) {
+        const updatedSession: AttendanceSession = {
+          ...existing,
+          topic,
+          markedByUserId: user.id,
+          markedByName: user.name,
+          updatedAt,
+          records,
+        };
+        return {
+          ...state,
+          attendanceSessions: state.attendanceSessions.map((session) =>
+            session.id === existing.id ? updatedSession : session,
+          ),
+        };
+      }
+      const newSession: AttendanceSession = {
+        id: generateId('att'),
+        groupId: payload.groupId,
+        date,
+        topic,
+        markedByUserId: user.id,
+        markedByName: user.name,
+        updatedAt,
+        records,
+      };
+      return {
+        ...state,
+        attendanceSessions: [newSession, ...state.attendanceSessions],
+      };
+    });
+
+    return { ok: true };
+  }
+
+  deleteAttendanceSession(sessionId: string): ActionResult {
+    const existing = this.stateSignal().attendanceSessions.find(
+      (session) => session.id === sessionId,
+    );
+    if (!existing) {
+      return { ok: false, error: 'Запис тренування не знайдено.' };
+    }
+    const group = this.getGroupById(existing.groupId);
+    if (!group) {
+      return { ok: false, error: 'Групу не знайдено.' };
+    }
+    if (!this.auth.canMarkAttendanceForGroup(group)) {
+      return {
+        ok: false,
+        error: 'Видаляти запис можуть лише закріплені тренери або Головний адмін.',
+      };
+    }
+    this.updateState((state) => ({
+      ...state,
+      attendanceSessions: state.attendanceSessions.filter((session) => session.id !== sessionId),
+    }));
     return { ok: true };
   }
 

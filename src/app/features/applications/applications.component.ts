@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -23,7 +24,7 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     DatePipe,
-    FormsModule,
+    ReactiveFormsModule,
     MatTableModule,
     MatButtonModule,
     MatIconModule,
@@ -45,10 +46,10 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
         </button>
       </app-page-header>
 
-      <div class="filter-bar">
+      <form class="filter-bar" [formGroup]="filtersForm" aria-label="Фільтри заявок">
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Турнір</mat-label>
-          <mat-select [ngModel]="competitionFilter()" (ngModelChange)="competitionFilter.set($event)">
+          <mat-select formControlName="competitionId">
             <mat-option value="all">Усі турніри</mat-option>
             @for (comp of store.competitions(); track comp.id) {
               <mat-option [value]="comp.id">{{ comp.name }}</mat-option>
@@ -58,14 +59,14 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
 
         <mat-form-field appearance="outline" class="filter-field">
           <mat-label>Статус заявки</mat-label>
-          <mat-select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+          <mat-select formControlName="status">
             <mat-option value="all">Усі</mat-option>
             <mat-option value="pending">На розгляді</mat-option>
             <mat-option value="approved">Підтверджено</mat-option>
             <mat-option value="rejected">Відхилено</mat-option>
           </mat-select>
         </mat-form-field>
-      </div>
+      </form>
 
       <section class="surface-card">
         @if (filteredApplications().length === 0) {
@@ -75,7 +76,12 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
           </div>
         } @else {
           <div class="table-wrapper">
-            <table mat-table [dataSource]="filteredApplications()" class="data-table">
+            <table
+              mat-table
+              [dataSource]="filteredApplications()"
+              class="data-table"
+              aria-label="Заявки на турніри"
+            >
               <ng-container matColumnDef="competition">
                 <th mat-header-cell *matHeaderCellDef>Турнір</th>
                 <td mat-cell *matCellDef="let app">
@@ -131,7 +137,7 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
                         type="button"
                         (click)="setStatus(app, 'approved')"
                         matTooltip="Підтвердити заявку"
-                        aria-label="Підтвердити заявку"
+                        [attr.aria-label]="'Підтвердити заявку: ' + athleteName(app.athleteId)"
                       >
                         <mat-icon aria-hidden="true">check_circle</mat-icon>
                       </button>
@@ -142,7 +148,7 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
                         type="button"
                         (click)="setStatus(app, 'rejected')"
                         matTooltip="Відхилити заявку"
-                        aria-label="Відхилити заявку"
+                        [attr.aria-label]="'Відхилити заявку: ' + athleteName(app.athleteId)"
                       >
                         <mat-icon aria-hidden="true">cancel</mat-icon>
                       </button>
@@ -153,7 +159,7 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
                         type="button"
                         (click)="withdraw(app)"
                         matTooltip="Відкликати заявку"
-                        aria-label="Відкликати заявку"
+                        [attr.aria-label]="'Відкликати заявку: ' + athleteName(app.athleteId)"
                       >
                         <mat-icon aria-hidden="true">delete_outline</mat-icon>
                       </button>
@@ -172,6 +178,7 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
   `,
 })
 export class ApplicationsComponent {
+  private readonly fb = inject(NonNullableFormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -180,9 +187,7 @@ export class ApplicationsComponent {
   protected readonly store = inject(CrmStoreService);
   protected readonly auth = inject(AuthService);
   protected readonly statusLabel = getApplicationStatusLabel;
-  protected readonly competitionFilter = signal('all');
-  protected readonly statusFilter = signal<'all' | ApplicationStatus>('all');
-  protected readonly displayedColumns = [
+  protected readonly displayedColumns: readonly string[] = [
     'competition',
     'athlete',
     'disciplines',
@@ -191,11 +196,19 @@ export class ApplicationsComponent {
     'actions',
   ];
 
+  protected readonly filtersForm = this.fb.group({
+    competitionId: ['all'],
+    status: this.fb.control<'all' | ApplicationStatus>('all'),
+  });
+
+  private readonly filters = toSignal(this.filtersForm.valueChanges, {
+    initialValue: this.filtersForm.getRawValue(),
+  });
+
   protected readonly filteredApplications = computed(() => {
-    const compFilter = this.competitionFilter();
-    const status = this.statusFilter();
-    const queryComp = this.competitionId();
-    const activeCompFilter = compFilter !== 'all' ? compFilter : (queryComp ?? 'all');
+    const f = this.filters();
+    const activeCompFilter = f.competitionId ?? 'all';
+    const status = f.status ?? 'all';
 
     return this.store.applications().filter((app) => {
       if (activeCompFilter !== 'all' && app.competitionId !== activeCompFilter) {
@@ -207,6 +220,13 @@ export class ApplicationsComponent {
       return true;
     });
   });
+
+  constructor() {
+    effect(() => {
+      const queryComp = this.competitionId();
+      this.filtersForm.controls.competitionId.setValue(queryComp ?? 'all');
+    });
+  }
 
   protected competitionName(id: string): string {
     return this.store.getCompetitionById(id)?.name ?? 'Турнір';
