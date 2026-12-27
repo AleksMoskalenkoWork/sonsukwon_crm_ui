@@ -23,7 +23,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { CrmStoreService, TrainingGroupPayload } from '../../core/services/crm-store.service';
 import {
   computeOverallAttendanceSummary,
-  formatIsoDateLocal,
+  formatIsoMonthLocal,
 } from '../../core/utils/attendance.util';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import {
@@ -179,8 +179,9 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
                         <div class="meta-item">
                           <mat-icon aria-hidden="true">analytics</mat-icon>
                           <span>
-                            Занять: <strong>{{ groupStats(group.id).sessionsCount }}</strong> ·
-                            Відвідуваність: <strong>{{ groupStats(group.id).rate }}%</strong>
+                            Тренувань: <strong>{{ groupStats(group.id).sessionsCount }}</strong> ·
+                            Відвідуваність: <strong>{{ groupStats(group.id).rate }}%</strong> ·
+                            Тариф: <strong>{{ group.sessionPrice }} грн</strong>
                           </span>
                         </div>
                       </div>
@@ -250,9 +251,9 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
           <div class="tab-content">
             <app-attendance-journal
               [selectedGroupId]="activeGroupId()"
-              [selectedDate]="activeDate()"
+              [selectedMonth]="activeMonth()"
               (groupChange)="activeGroupId.set($event)"
-              (dateChange)="activeDate.set($event)"
+              (monthChange)="activeMonth.set($event)"
             />
           </div>
         </mat-tab>
@@ -358,7 +359,7 @@ export class GroupsComponent {
 
   protected readonly selectedTabIndex = signal(0);
   protected readonly activeGroupId = signal('');
-  protected readonly activeDate = signal(formatIsoDateLocal());
+  protected readonly activeMonth = signal(formatIsoMonthLocal());
   protected readonly searchTerm = signal('');
   protected readonly coachFilter = signal('all');
   protected readonly statusFilter = signal<'active' | 'archived' | 'all'>('active');
@@ -377,7 +378,11 @@ export class GroupsComponent {
     const sessions = this.store.attendanceSessions();
     for (const group of this.store.trainingGroups()) {
       const groupSessions = sessions.filter((s) => s.groupId === group.id);
-      const overall = computeOverallAttendanceSummary(groupSessions);
+      const overall = computeOverallAttendanceSummary(
+        groupSessions,
+        [group],
+        this.store.monthlyAmounts(),
+      );
       map.set(group.id, {
         sessionsCount: overall.sessionsCount,
         rate: overall.summary.attendanceRate,

@@ -119,6 +119,7 @@ export interface TrainingGroup {
   readonly gymLocation: string;
   readonly ageCategory: string;
   readonly description: string;
+  readonly sessionPrice: number;
   readonly active: boolean;
 }
 
@@ -131,12 +132,21 @@ export interface AttendanceRecord {
 export interface AttendanceSession {
   readonly id: string;
   readonly groupId: string;
+  readonly month: string;
+  readonly slotNumber: number;
   readonly date: string;
   readonly topic: string;
   readonly markedByUserId: string;
   readonly markedByName: string;
   readonly updatedAt: string;
   readonly records: readonly AttendanceRecord[];
+}
+
+export interface MonthlyAthleteAmount {
+  readonly groupId: string;
+  readonly month: string;
+  readonly athleteId: string;
+  readonly amount: number;
 }
 
 export interface AttendanceSummaryCounts {
@@ -149,8 +159,7 @@ export interface AttendanceSummaryCounts {
 }
 
 export interface AttendanceReportFilter {
-  readonly dateFrom: string;
-  readonly dateTo: string;
+  readonly month: string;
   readonly groupId: string;
   readonly coachId: string;
 }
@@ -159,6 +168,7 @@ export interface GroupAttendanceReportRow {
   readonly group: TrainingGroup;
   readonly coachNames: readonly string[];
   readonly sessionsCount: number;
+  readonly totalAmount: number;
   readonly summary: AttendanceSummaryCounts;
 }
 
@@ -167,6 +177,7 @@ export interface CoachAttendanceReportRow {
   readonly assignedGroupsCount: number;
   readonly assignedGroupNames: readonly string[];
   readonly sessionsCount: number;
+  readonly totalAmount: number;
   readonly summary: AttendanceSummaryCounts;
 }
 
@@ -174,6 +185,7 @@ export interface AthleteAttendanceReportRow {
   readonly athlete: Athlete;
   readonly groupNames: readonly string[];
   readonly sessionsCount: number;
+  readonly totalAmount: number;
   readonly summary: AttendanceSummaryCounts;
 }
 
@@ -190,6 +202,7 @@ export interface CrmState {
   readonly seasonApprovals: readonly SeasonRatingApproval[];
   readonly trainingGroups: readonly TrainingGroup[];
   readonly attendanceSessions: readonly AttendanceSession[];
+  readonly monthlyAmounts: readonly MonthlyAthleteAmount[];
 }
 
 export interface AthleteRatingRow {

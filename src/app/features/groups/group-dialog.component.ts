@@ -92,18 +92,29 @@ function minSelected(min: number): ValidatorFn {
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Вікова категорія</mat-label>
-            <input matInput formControlName="ageCategory" placeholder="Наприклад: 12–16 років" />
+            <mat-label>Вартість 1 тренування (грн)</mat-label>
+            <input matInput type="number" min="0" step="10" formControlName="sessionPrice" />
+            <mat-hint>Для авторозрахунку «Сума»; 0 — вручну</mat-hint>
+            @if (form.controls.sessionPrice.hasError('min')) {
+              <mat-error>Вартість не може бути відʼємною</mat-error>
+            }
           </mat-form-field>
         </div>
 
-        <mat-form-field appearance="outline" class="full-width">
-          <mat-label>Зал / локація</mat-label>
-          <input matInput formControlName="gymLocation" placeholder="Зал «Центр» (вул. Шевченка, 24)" />
-          @if (form.controls.gymLocation.hasError('required')) {
-            <mat-error>Вкажіть локацію залу</mat-error>
-          }
-        </mat-form-field>
+        <div class="form-row-2">
+          <mat-form-field appearance="outline">
+            <mat-label>Вікова категорія</mat-label>
+            <input matInput formControlName="ageCategory" placeholder="Наприклад: 12–16 років" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Зал / локація</mat-label>
+            <input matInput formControlName="gymLocation" placeholder="Зал «Центр» (вул. Шевченка, 24)" />
+            @if (form.controls.gymLocation.hasError('required')) {
+              <mat-error>Вкажіть локацію залу</mat-error>
+            }
+          </mat-form-field>
+        </div>
 
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Опис групи</mat-label>
@@ -149,6 +160,7 @@ export class GroupDialogComponent {
     gymLocation: [this.data.group?.gymLocation ?? '', [Validators.required]],
     ageCategory: [this.data.group?.ageCategory ?? ''],
     description: [this.data.group?.description ?? ''],
+    sessionPrice: [this.data.group?.sessionPrice ?? 200, [Validators.min(0)]],
     active: [this.data.group?.active ?? true],
   });
 
@@ -176,6 +188,7 @@ export class GroupDialogComponent {
       gymLocation: raw.gymLocation,
       ageCategory: raw.ageCategory,
       description: raw.description,
+      sessionPrice: Math.max(0, Math.round(Number(raw.sessionPrice) || 0)),
       active: raw.active,
     });
   }

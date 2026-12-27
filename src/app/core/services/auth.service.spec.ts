@@ -68,6 +68,7 @@ describe('AuthService', () => {
       gymLocation: 'Зал 1',
       ageCategory: '12–15',
       description: '',
+      sessionPrice: 200,
       active: true,
     };
     const archivedGroup: TrainingGroup = { ...activeGroup, id: 'g-2', active: false };

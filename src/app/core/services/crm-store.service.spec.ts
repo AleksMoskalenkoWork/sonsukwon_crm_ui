@@ -126,6 +126,7 @@ describe('CrmStoreService permissions & workflows', () => {
         gymLocation: 'Зал',
         ageCategory: '',
         description: '',
+        sessionPrice: 200,
         active: true,
       }).ok,
     ).toBe(false);
@@ -140,11 +141,13 @@ describe('CrmStoreService permissions & workflows', () => {
       gymLocation: 'Зал «Оболонь»',
       ageCategory: '10–14 років',
       description: 'Тест',
+      sessionPrice: 220,
       active: true,
     });
     expect(created.ok).toBe(true);
     const group = store.trainingGroups().find((g) => g.name === 'Вечірня група')!;
     expect(group).toBeDefined();
+    expect(group.sessionPrice).toBe(220);
 
     const updated = store.updateGroup(group.id, {
       name: 'Вечірня група (оновлено)',
@@ -154,84 +157,76 @@ describe('CrmStoreService permissions & workflows', () => {
       gymLocation: 'Зал «Оболонь»',
       ageCategory: '10–14 років',
       description: '',
+      sessionPrice: 250,
       active: true,
     });
     expect(updated.ok).toBe(true);
     expect(store.getGroupById(group.id)?.coachIds).toEqual(['coach-2', 'coach-3']);
+    expect(store.getGroupById(group.id)?.sessionPrice).toBe(250);
 
-    // Delete cascades attendance sessions
-    expect(
-      store.saveAttendanceSession({
-        groupId: group.id,
-        date: '2026-12-26',
-        topic: 'Тест',
-        records: [{ athleteId: 'ath-5', status: 'present', note: '' }],
-      }).ok,
-    ).toBe(true);
+    // Delete cascades attendance sessions and monthly amounts
+    expect(store.toggleAttendanceCell(group.id, '2026-12', 1, 'ath-5', true).ok).toBe(true);
+    expect(store.setMonthlyAthleteAmount(group.id, '2026-12', 'ath-5', 400).ok).toBe(true);
     expect(store.attendanceSessions().some((s) => s.groupId === group.id)).toBe(true);
+    expect(store.monthlyAmounts().some((m) => m.groupId === group.id)).toBe(true);
     expect(store.deleteGroup(group.id).ok).toBe(true);
     expect(store.attendanceSessions().some((s) => s.groupId === group.id)).toBe(false);
+    expect(store.monthlyAmounts().some((m) => m.groupId === group.id)).toBe(false);
   });
 
-  it('allows only assigned coaches or admin to mark attendance and upserts by group+date', () => {
+  it('toggles matrix attendance checkboxes, columns, and manual amounts with RBAC', () => {
     // coach-2 is NOT assigned to grp-1 (assigned: coach-1, coach-3)
     const coach2 = store.getCoachById('coach-2')!;
     auth.switchToCoach(coach2);
-    const blocked = store.saveAttendanceSession({
-      groupId: 'grp-1',
-      date: '2026-12-27',
-      topic: 'Спроба без доступу',
-      records: [{ athleteId: 'ath-1', status: 'present', note: '' }],
-    });
-    expect(blocked.ok).toBe(false);
+    expect(store.toggleAttendanceCell('grp-1', '2026-12', 5, 'ath-1', true).ok).toBe(false);
+    expect(store.toggleAttendanceColumn('grp-1', '2026-12', 5, true).ok).toBe(false);
+    expect(store.setMonthlyAthleteAmount('grp-1', '2026-12', 'ath-1', 500).ok).toBe(false);
 
     // coach-3 IS assigned to grp-1
     const coach3 = store.getCoachById('coach-3')!;
     auth.switchToCoach(coach3);
-    const first = store.saveAttendanceSession({
-      groupId: 'grp-1',
-      date: '2026-12-27',
-      topic: 'Перший запис',
-      records: [
-        { athleteId: 'ath-1', status: 'present', note: '' },
-        { athleteId: 'ath-2', status: 'absent', note: 'Хвороба' },
-      ],
-    });
-    expect(first.ok).toBe(true);
-
-    // Re-saving same group+date updates instead of duplicating
-    const second = store.saveAttendanceSession({
-      groupId: 'grp-1',
-      date: '2026-12-27',
-      topic: 'Оновлений запис',
-      records: [
-        { athleteId: 'ath-1', status: 'late', note: '5 хв' },
-        { athleteId: 'ath-2', status: 'excused', note: 'Довідка' },
-      ],
-    });
-    expect(second.ok).toBe(true);
-    const matches = store
+    expect(store.toggleAttendanceCell('grp-1', '2026-12', 5, 'ath-1', true).ok).toBe(true);
+    let slot5 = store
       .attendanceSessions()
-      .filter((s) => s.groupId === 'grp-1' && s.date === '2026-12-27');
-    expect(matches).toHaveLength(1);
-    expect(matches[0]?.topic).toBe('Оновлений запис');
-    expect(matches[0]?.records[0]?.status).toBe('late');
+      .find((s) => s.groupId === 'grp-1' && s.month === '2026-12' && s.slotNumber === 5);
+    expect(slot5?.records.map((r) => r.athleteId)).toEqual(['ath-1']);
+
+    // Unchecking last athlete removes empty session
+    expect(store.toggleAttendanceCell('grp-1', '2026-12', 5, 'ath-1', false).ok).toBe(true);
+    slot5 = store
+      .attendanceSessions()
+      .find((s) => s.groupId === 'grp-1' && s.month === '2026-12' && s.slotNumber === 5);
+    expect(slot5).toBeUndefined();
+
+    // Mark entire column then clear
+    expect(store.toggleAttendanceColumn('grp-1', '2026-12', 6, true).ok).toBe(true);
+    const slot6 = store
+      .attendanceSessions()
+      .find((s) => s.groupId === 'grp-1' && s.month === '2026-12' && s.slotNumber === 6);
+    expect(slot6?.records).toHaveLength(store.getGroupById('grp-1')!.athleteIds.length);
+    expect(store.toggleAttendanceColumn('grp-1', '2026-12', 6, false).ok).toBe(true);
+    expect(
+      store
+        .attendanceSessions()
+        .some((s) => s.groupId === 'grp-1' && s.month === '2026-12' && s.slotNumber === 6),
+    ).toBe(false);
+
+    // Manual amount override and reset to auto (null)
+    expect(store.setMonthlyAthleteAmount('grp-1', '2026-12', 'ath-1', 900).ok).toBe(true);
+    expect(store.monthlyAmounts()).toHaveLength(1);
+    expect(store.setMonthlyAthleteAmount('grp-1', '2026-12', 'ath-1', null).ok).toBe(true);
+    expect(store.monthlyAmounts()).toHaveLength(0);
 
     // Archived group blocks marking even for head admin
     auth.switchToHeadAdmin();
     expect(store.toggleGroupActive('grp-1').ok).toBe(true);
-    expect(
-      store.saveAttendanceSession({
-        groupId: 'grp-1',
-        date: '2026-12-28',
-        topic: 'Архівна група',
-        records: [{ athleteId: 'ath-1', status: 'present', note: '' }],
-      }).ok,
-    ).toBe(false);
+    expect(store.toggleAttendanceCell('grp-1', '2026-12', 7, 'ath-1', true).ok).toBe(false);
+    expect(store.setMonthlyAthleteAmount('grp-1', '2026-12', 'ath-1', 500).ok).toBe(false);
   });
 
-  it('removes deleted athlete from training groups and attendance records', () => {
+  it('removes deleted athlete from training groups, attendance records, and monthly amounts', () => {
     auth.switchToHeadAdmin();
+    expect(store.setMonthlyAthleteAmount('grp-1', '2026-12', 'ath-1', 600).ok).toBe(true);
     expect(store.getGroupById('grp-1')?.athleteIds).toContain('ath-1');
     expect(
       store.attendanceSessions().some((s) => s.records.some((r) => r.athleteId === 'ath-1')),
@@ -242,6 +237,7 @@ describe('CrmStoreService permissions & workflows', () => {
     expect(
       store.attendanceSessions().some((s) => s.records.some((r) => r.athleteId === 'ath-1')),
     ).toBe(false);
+    expect(store.monthlyAmounts().some((m) => m.athleteId === 'ath-1')).toBe(false);
   });
 
   it('enforces competition date ordering and result placement vs category size', () => {
@@ -338,6 +334,7 @@ describe('CrmStoreService permissions & workflows', () => {
         gymLocation: 'Зал «Центр»',
         ageCategory: '12–14',
         description: '',
+        sessionPrice: 250,
         active: true,
       }).ok,
     ).toBe(true);

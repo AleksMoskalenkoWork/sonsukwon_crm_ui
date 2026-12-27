@@ -1,10 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
@@ -19,21 +17,20 @@ import {
   computeOverallAttendanceSummary,
   filterAttendanceSessions,
   formatIsoDateLocal,
+  formatIsoMonthLocal,
+  formatMonthLabelUk,
+  shiftIsoMonth,
 } from '../../core/utils/attendance.util';
 import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badge.component';
-
-type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
 
 @Component({
   selector: 'app-attendance-report',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     MatButtonModule,
-    MatCardModule,
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
-    MatProgressBarModule,
     MatSelectModule,
     MatTableModule,
     BeltBadgeComponent,
@@ -41,7 +38,7 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
   template: `
     <div class="report-stack">
       <div class="print-only print-header">
-        <p class="print-title">Загальний звіт відвідуваності — Клуб «Сонсуквон» ITF</p>
+        <h2>Загальний звіт відвідуваності — Клуб «Сонсуквон» ITF</h2>
         <p>Період: {{ periodLabel() }} · Сформував(ла): {{ auth.currentUser()?.name }}</p>
       </div>
 
@@ -51,34 +48,26 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
           <button
             mat-stroked-button
             type="button"
-            [class.preset-active]="activePreset() === 'all'"
-            (click)="applyPreset('all')"
+            [class.preset-active]="monthFilter() === 'all'"
+            (click)="monthFilter.set('all')"
           >
-            Увесь період
+            Усі місяці
           </button>
           <button
             mat-stroked-button
             type="button"
-            [class.preset-active]="activePreset() === 'this_month'"
-            (click)="applyPreset('this_month')"
+            [class.preset-active]="monthFilter() === currentMonth"
+            (click)="monthFilter.set(currentMonth)"
           >
             Поточний місяць
           </button>
           <button
             mat-stroked-button
             type="button"
-            [class.preset-active]="activePreset() === 'last_month'"
-            (click)="applyPreset('last_month')"
+            [class.preset-active]="monthFilter() === previousMonth"
+            (click)="monthFilter.set(previousMonth)"
           >
             Минулий місяць
-          </button>
-          <button
-            mat-stroked-button
-            type="button"
-            [class.preset-active]="activePreset() === 'last_30_days'"
-            (click)="applyPreset('last_30_days')"
-          >
-            Останні 30 днів
           </button>
           <span class="spacer"></span>
           <button
@@ -98,23 +87,13 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
 
         <div class="filter-fields-row">
           <mat-form-field appearance="outline" class="filter-field">
-            <mat-label>Дата з</mat-label>
-            <input
-              matInput
-              type="date"
-              [value]="dateFrom()"
-              (change)="onDateFromChange($event)"
-            />
-          </mat-form-field>
-
-          <mat-form-field appearance="outline" class="filter-field">
-            <mat-label>Дата по</mat-label>
-            <input
-              matInput
-              type="date"
-              [value]="dateTo()"
-              (change)="onDateToChange($event)"
-            />
+            <mat-label>Місяць</mat-label>
+            <mat-select [value]="monthFilter()" (selectionChange)="monthFilter.set($event.value)">
+              <mat-option value="all">Усі місяці</mat-option>
+              @for (month of availableMonths(); track month) {
+                <mat-option [value]="month">{{ formatMonth(month) }}</mat-option>
+              }
+            </mat-select>
           </mat-form-field>
 
           <mat-form-field appearance="outline" class="filter-field">
@@ -140,50 +119,46 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
       </section>
 
       <section class="kpi-grid" aria-label="Зведені показники відвідуваності">
-        <mat-card class="kpi-card" appearance="outlined">
+        <div class="kpi-card">
           <span class="kpi-label">
             <mat-icon aria-hidden="true">event_available</mat-icon>
-            Проведено занять
+            Проведено тренувань
           </span>
           <span class="kpi-value">{{ overall().sessionsCount }}</span>
-          <span class="kpi-sub">Усього відміток: {{ overall().summary.total }}</span>
-        </mat-card>
+          <span class="kpi-sub">Період: {{ periodLabel() }}</span>
+        </div>
 
-        <mat-card class="kpi-card" appearance="outlined">
+        <div class="kpi-card">
+          <span class="kpi-label">
+            <mat-icon aria-hidden="true">check_circle</mat-icon>
+            Усього відвідувань
+          </span>
+          <span class="kpi-value">{{ overall().summary.present + overall().summary.late }}</span>
+          <span class="kpi-sub">З {{ overall().summary.total }} можливих</span>
+        </div>
+
+        <div class="kpi-card">
           <span class="kpi-label">
             <mat-icon aria-hidden="true">analytics</mat-icon>
             Середня відвідуваність
           </span>
           <span class="kpi-value">{{ overall().summary.attendanceRate }}%</span>
-          <span class="kpi-sub">Присутні + запізнення</span>
-        </mat-card>
+          <span class="kpi-sub">По проведених тренуваннях</span>
+        </div>
 
-        <mat-card class="kpi-card" appearance="outlined">
+        <div class="kpi-card">
           <span class="kpi-label">
-            <mat-icon aria-hidden="true">check_circle</mat-icon>
-            Присутні / Запізнення
+            <mat-icon aria-hidden="true">payments</mat-icon>
+            Загальна сума
           </span>
-          <span class="kpi-value">{{ overall().summary.present + overall().summary.late }}</span>
-          <span class="kpi-sub">
-            Прис.: {{ overall().summary.present }} · Запізн.: {{ overall().summary.late }}
-          </span>
-        </mat-card>
-
-        <mat-card class="kpi-card" appearance="outlined">
-          <span class="kpi-label">
-            <mat-icon aria-hidden="true">cancel</mat-icon>
-            Поважна / Відсутні
-          </span>
-          <span class="kpi-value">{{ overall().summary.excused + overall().summary.absent }}</span>
-          <span class="kpi-sub">
-            Поважна: {{ overall().summary.excused }} · Відсутні: {{ overall().summary.absent }}
-          </span>
-        </mat-card>
+          <span class="kpi-value">{{ overall().totalAmount }} грн</span>
+          <span class="kpi-sub">Із урахуванням ручних правок</span>
+        </div>
       </section>
 
       <section class="surface-card">
         <div class="section-header">
-          <h2 class="section-title">Зведення по групах</h2>
+          <h3 class="section-title">Зведення по групах</h3>
         </div>
         @if (groupRows().length === 0) {
           <div class="empty-state">
@@ -192,17 +167,12 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
           </div>
         } @else {
           <div class="table-wrapper">
-            <table
-              mat-table
-              [dataSource]="groupRows()"
-              class="data-table"
-              aria-label="Зведення відвідуваності по групах"
-            >
+            <table mat-table [dataSource]="groupRows()" class="data-table">
               <ng-container matColumnDef="group">
                 <th mat-header-cell *matHeaderCellDef>Група</th>
                 <td mat-cell *matCellDef="let row">
                   <div class="cell-primary">{{ row.group.name }}</div>
-                  <div class="cell-secondary">{{ row.group.schedule }}</div>
+                  <div class="cell-secondary">{{ row.group.schedule }} · {{ row.group.sessionPrice }} грн/трен.</div>
                 </td>
               </ng-container>
 
@@ -212,42 +182,31 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
               </ng-container>
 
               <ng-container matColumnDef="sessions">
-                <th mat-header-cell *matHeaderCellDef>Занять</th>
+                <th mat-header-cell *matHeaderCellDef>Тренувань</th>
                 <td mat-cell *matCellDef="let row">{{ row.sessionsCount }}</td>
               </ng-container>
 
-              <ng-container matColumnDef="present">
-                <th mat-header-cell *matHeaderCellDef>Прис.</th>
-                <td mat-cell *matCellDef="let row">{{ row.summary.present }}</td>
-              </ng-container>
-
-              <ng-container matColumnDef="late">
-                <th mat-header-cell *matHeaderCellDef>Запізн.</th>
-                <td mat-cell *matCellDef="let row">{{ row.summary.late }}</td>
-              </ng-container>
-
-              <ng-container matColumnDef="excused">
-                <th mat-header-cell *matHeaderCellDef>Поважн.</th>
-                <td mat-cell *matCellDef="let row">{{ row.summary.excused }}</td>
-              </ng-container>
-
-              <ng-container matColumnDef="absent">
-                <th mat-header-cell *matHeaderCellDef>Відс.</th>
-                <td mat-cell *matCellDef="let row">{{ row.summary.absent }}</td>
+              <ng-container matColumnDef="attended">
+                <th mat-header-cell *matHeaderCellDef>К-ть трен</th>
+                <td mat-cell *matCellDef="let row">{{ row.summary.present + row.summary.late }}</td>
               </ng-container>
 
               <ng-container matColumnDef="rate">
                 <th mat-header-cell *matHeaderCellDef>Відвідуваність</th>
                 <td mat-cell *matCellDef="let row">
                   <div class="rate-cell">
-                    <mat-progress-bar
-                      class="rate-progress"
-                      mode="determinate"
-                      [value]="row.summary.attendanceRate"
-                      [attr.aria-label]="'Відвідуваність ' + row.group.name + ': ' + row.summary.attendanceRate + '%'"
-                    />
+                    <div class="rate-bar" aria-hidden="true">
+                      <div class="rate-fill" [style.width.%]="row.summary.attendanceRate"></div>
+                    </div>
                     <span class="points-pill">{{ row.summary.attendanceRate }}%</span>
                   </div>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="amount">
+                <th mat-header-cell *matHeaderCellDef>Сума (грн)</th>
+                <td mat-cell *matCellDef="let row">
+                  <strong>{{ row.totalAmount }} грн</strong>
                 </td>
               </ng-container>
 
@@ -260,15 +219,10 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
 
       <section class="surface-card">
         <div class="section-header">
-          <h2 class="section-title">Зведення по тренерах</h2>
+          <h3 class="section-title">Зведення по тренерах</h3>
         </div>
         <div class="table-wrapper">
-          <table
-            mat-table
-            [dataSource]="coachRows()"
-            class="data-table"
-            aria-label="Зведення відвідуваності по тренерах"
-          >
+          <table mat-table [dataSource]="coachRows()" class="data-table">
             <ng-container matColumnDef="coach">
               <th mat-header-cell *matHeaderCellDef>Тренер</th>
               <td mat-cell *matCellDef="let row">
@@ -286,28 +240,26 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
             </ng-container>
 
             <ng-container matColumnDef="sessions">
-              <th mat-header-cell *matHeaderCellDef>Занять у групах</th>
+              <th mat-header-cell *matHeaderCellDef>Тренувань</th>
               <td mat-cell *matCellDef="let row">{{ row.sessionsCount }}</td>
             </ng-container>
 
             <ng-container matColumnDef="attended">
-              <th mat-header-cell *matHeaderCellDef>Присутні / Запізн.</th>
-              <td mat-cell *matCellDef="let row">
-                {{ row.summary.present }} / {{ row.summary.late }}
-              </td>
-            </ng-container>
-
-            <ng-container matColumnDef="missed">
-              <th mat-header-cell *matHeaderCellDef>Поважна / Відсутні</th>
-              <td mat-cell *matCellDef="let row">
-                {{ row.summary.excused }} / {{ row.summary.absent }}
-              </td>
+              <th mat-header-cell *matHeaderCellDef>Відвідувань</th>
+              <td mat-cell *matCellDef="let row">{{ row.summary.present + row.summary.late }}</td>
             </ng-container>
 
             <ng-container matColumnDef="rate">
               <th mat-header-cell *matHeaderCellDef>Відвідуваність</th>
               <td mat-cell *matCellDef="let row">
                 <span class="points-pill">{{ row.summary.attendanceRate }}%</span>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="amount">
+              <th mat-header-cell *matHeaderCellDef>Сума (грн)</th>
+              <td mat-cell *matCellDef="let row">
+                <strong>{{ row.totalAmount }} грн</strong>
               </td>
             </ng-container>
 
@@ -319,7 +271,7 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
 
       <section class="surface-card">
         <div class="section-header section-header-with-search">
-          <h2 class="section-title">Деталізація по спортсменах ({{ filteredAthleteRows().length }})</h2>
+          <h3 class="section-title">Деталізація по спортсменах ({{ filteredAthleteRows().length }})</h3>
           <mat-form-field appearance="outline" class="athlete-search no-print">
             <mat-label>Пошук спортсмена</mat-label>
             <mat-icon matPrefix aria-hidden="true">search</mat-icon>
@@ -338,14 +290,14 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
           </div>
         } @else {
           <div class="table-wrapper">
-            <table
-              mat-table
-              [dataSource]="filteredAthleteRows()"
-              class="data-table"
-              aria-label="Деталізація відвідуваності по спортсменах"
-            >
+            <table mat-table [dataSource]="filteredAthleteRows()" class="data-table">
+              <ng-container matColumnDef="num">
+                <th mat-header-cell *matHeaderCellDef>№</th>
+                <td mat-cell *matCellDef="let row; let i = index">{{ i + 1 }}</td>
+              </ng-container>
+
               <ng-container matColumnDef="athlete">
-                <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
+                <th mat-header-cell *matHeaderCellDef>ПІБ</th>
                 <td mat-cell *matCellDef="let row">
                   <div class="cell-primary">{{ row.athlete.fullName }}</div>
                   <app-belt-badge [rank]="row.athlete.beltRank" [compact]="true" />
@@ -357,29 +309,12 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
                 <td mat-cell *matCellDef="let row">{{ row.groupNames.join(', ') }}</td>
               </ng-container>
 
-              <ng-container matColumnDef="sessions">
-                <th mat-header-cell *matHeaderCellDef>Занять</th>
-                <td mat-cell *matCellDef="let row">{{ row.sessionsCount }}</td>
-              </ng-container>
-
-              <ng-container matColumnDef="present">
-                <th mat-header-cell *matHeaderCellDef>Прис.</th>
-                <td mat-cell *matCellDef="let row">{{ row.summary.present }}</td>
-              </ng-container>
-
-              <ng-container matColumnDef="late">
-                <th mat-header-cell *matHeaderCellDef>Запізн.</th>
-                <td mat-cell *matCellDef="let row">{{ row.summary.late }}</td>
-              </ng-container>
-
-              <ng-container matColumnDef="excused">
-                <th mat-header-cell *matHeaderCellDef>Поважн.</th>
-                <td mat-cell *matCellDef="let row">{{ row.summary.excused }}</td>
-              </ng-container>
-
-              <ng-container matColumnDef="absent">
-                <th mat-header-cell *matHeaderCellDef>Відс.</th>
-                <td mat-cell *matCellDef="let row">{{ row.summary.absent }}</td>
+              <ng-container matColumnDef="attended">
+                <th mat-header-cell *matHeaderCellDef>К-ть трен</th>
+                <td mat-cell *matCellDef="let row">
+                  <strong>{{ row.summary.present + row.summary.late }}</strong>
+                  <span class="cell-secondary"> / {{ row.sessionsCount }}</span>
+                </td>
               </ng-container>
 
               <ng-container matColumnDef="rate">
@@ -393,6 +328,13 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
                   >
                     {{ row.summary.attendanceRate }}%
                   </span>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="amount">
+                <th mat-header-cell *matHeaderCellDef>Сума (грн)</th>
+                <td mat-cell *matCellDef="let row">
+                  <strong>{{ row.totalAmount }} грн</strong>
                 </td>
               </ng-container>
 
@@ -472,10 +414,18 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
       gap: 10px;
     }
 
-    .rate-progress {
+    .rate-bar {
       width: 72px;
-      --mat-progress-bar-active-indicator-color: var(--crm-navy);
-      --mat-progress-bar-track-color: var(--crm-surface-alt);
+      height: 8px;
+      border-radius: 999px;
+      background: var(--crm-surface-alt);
+      overflow: hidden;
+    }
+
+    .rate-fill {
+      height: 100%;
+      background: var(--crm-navy);
+      border-radius: 999px;
     }
 
     .print-only {
@@ -486,10 +436,9 @@ type PeriodPreset = 'all' | 'this_month' | 'last_month' | 'last_30_days';
       .print-only {
         display: block;
       }
-      .print-title {
+      .print-header h2 {
         margin: 0 0 4px;
         font-size: 1.25rem;
-        font-weight: 700;
       }
       .print-header p {
         margin: 0;
@@ -504,57 +453,45 @@ export class AttendanceReportComponent {
   protected readonly store = inject(CrmStoreService);
   protected readonly auth = inject(AuthService);
 
-  protected readonly dateFrom = signal('');
-  protected readonly dateTo = signal('');
+  protected readonly currentMonth = formatIsoMonthLocal();
+  protected readonly previousMonth = shiftIsoMonth(this.currentMonth, -1);
+
+  protected readonly monthFilter = signal('all');
   protected readonly groupFilter = signal('all');
   protected readonly coachFilter = signal('all');
   protected readonly athleteSearch = signal('');
-  protected readonly activePreset = signal<PeriodPreset>('all');
 
-  protected readonly groupColumns: readonly string[] = [
+  protected readonly formatMonth = formatMonthLabelUk;
+
+  protected readonly groupColumns = [
     'group',
     'coaches',
     'sessions',
-    'present',
-    'late',
-    'excused',
-    'absent',
-    'rate',
-  ];
-  protected readonly coachColumns: readonly string[] = [
-    'coach',
-    'groups',
-    'sessions',
     'attended',
-    'missed',
     'rate',
+    'amount',
   ];
-  protected readonly athleteColumns: readonly string[] = [
-    'athlete',
-    'groups',
-    'sessions',
-    'present',
-    'late',
-    'excused',
-    'absent',
-    'rate',
-  ];
+  protected readonly coachColumns = ['coach', 'groups', 'sessions', 'attended', 'rate', 'amount'];
+  protected readonly athleteColumns = ['num', 'athlete', 'groups', 'attended', 'rate', 'amount'];
+
+  protected readonly availableMonths = computed(() => {
+    const months = new Set<string>([this.currentMonth, this.previousMonth]);
+    for (const session of this.store.attendanceSessions()) {
+      months.add(session.month);
+    }
+    return Array.from(months).sort((a, b) => b.localeCompare(a));
+  });
 
   protected readonly filteredSessions = computed(() =>
     filterAttendanceSessions(this.store.attendanceSessions(), this.store.trainingGroups(), {
-      dateFrom: this.dateFrom(),
-      dateTo: this.dateTo(),
+      month: this.monthFilter(),
       groupId: this.groupFilter(),
       coachId: this.coachFilter(),
     }),
   );
 
-  protected readonly overall = computed(() =>
-    computeOverallAttendanceSummary(this.filteredSessions()),
-  );
-
-  protected readonly groupRows = computed(() => {
-    const groups = this.store.trainingGroups().filter((group) => {
+  private readonly filteredGroups = computed(() =>
+    this.store.trainingGroups().filter((group) => {
       if (this.groupFilter() !== 'all' && group.id !== this.groupFilter()) {
         return false;
       }
@@ -562,9 +499,25 @@ export class AttendanceReportComponent {
         return false;
       }
       return true;
-    });
-    return computeGroupAttendanceReport(groups, this.store.coaches(), this.filteredSessions());
-  });
+    }),
+  );
+
+  protected readonly overall = computed(() =>
+    computeOverallAttendanceSummary(
+      this.filteredSessions(),
+      this.filteredGroups(),
+      this.store.monthlyAmounts(),
+    ),
+  );
+
+  protected readonly groupRows = computed(() =>
+    computeGroupAttendanceReport(
+      this.filteredGroups(),
+      this.store.coaches(),
+      this.filteredSessions(),
+      this.store.monthlyAmounts(),
+    ),
+  );
 
   protected readonly coachRows = computed(() => {
     const coaches =
@@ -573,16 +526,18 @@ export class AttendanceReportComponent {
         : this.store.coaches().filter((coach) => coach.id === this.coachFilter());
     return computeCoachAttendanceReport(
       coaches,
-      this.store.trainingGroups(),
+      this.filteredGroups(),
       this.filteredSessions(),
+      this.store.monthlyAmounts(),
     );
   });
 
   protected readonly athleteRows = computed(() =>
     computeAthleteAttendanceReport(
       this.store.athletes(),
-      this.store.trainingGroups(),
+      this.filteredGroups(),
       this.filteredSessions(),
+      this.store.monthlyAmounts(),
     ),
   );
 
@@ -594,61 +549,7 @@ export class AttendanceReportComponent {
     return this.athleteRows().filter((row) => row.athlete.fullName.toLowerCase().includes(query));
   });
 
-  protected readonly periodLabel = computed(() => {
-    const from = this.dateFrom();
-    const to = this.dateTo();
-    if (!from && !to) {
-      return 'Увесь період';
-    }
-    if (from && to) {
-      return `${from} — ${to}`;
-    }
-    return from ? `від ${from}` : `до ${to}`;
-  });
-
-  protected applyPreset(preset: PeriodPreset): void {
-    this.activePreset.set(preset);
-    const now = new Date();
-    if (preset === 'all') {
-      this.dateFrom.set('');
-      this.dateTo.set('');
-      return;
-    }
-    if (preset === 'this_month') {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1);
-      const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-      this.dateFrom.set(formatIsoDateLocal(start));
-      this.dateTo.set(formatIsoDateLocal(end));
-      return;
-    }
-    if (preset === 'last_month') {
-      const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const end = new Date(now.getFullYear(), now.getMonth(), 0);
-      this.dateFrom.set(formatIsoDateLocal(start));
-      this.dateTo.set(formatIsoDateLocal(end));
-      return;
-    }
-    const start = new Date(now);
-    start.setDate(now.getDate() - 29);
-    this.dateFrom.set(formatIsoDateLocal(start));
-    this.dateTo.set(formatIsoDateLocal(now));
-  }
-
-  protected onDateFromChange(event: Event): void {
-    const target = event.target;
-    if (target instanceof HTMLInputElement) {
-      this.dateFrom.set(target.value);
-      this.activePreset.set('all');
-    }
-  }
-
-  protected onDateToChange(event: Event): void {
-    const target = event.target;
-    if (target instanceof HTMLInputElement) {
-      this.dateTo.set(target.value);
-      this.activePreset.set('all');
-    }
-  }
+  protected readonly periodLabel = computed(() => formatMonthLabelUk(this.monthFilter()));
 
   protected onAthleteSearch(event: Event): void {
     const target = event.target;

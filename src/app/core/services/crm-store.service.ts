@@ -17,6 +17,7 @@ import {
   CompetitionPlacement,
   CompetitionResult,
   CrmState,
+  MonthlyAthleteAmount,
   TournamentApplication,
   TrainingGroup,
 } from '../models/crm.models';
@@ -92,11 +93,14 @@ export interface TrainingGroupPayload {
   readonly gymLocation: string;
   readonly ageCategory: string;
   readonly description: string;
+  readonly sessionPrice: number;
   readonly active: boolean;
 }
 
 export interface SaveAttendanceSessionPayload {
   readonly groupId: string;
+  readonly month?: string;
+  readonly slotNumber?: number;
   readonly date: string;
   readonly topic: string;
   readonly records: readonly AttendanceRecord[];
@@ -117,7 +121,8 @@ function isValidCrmState(value: unknown): value is CrmState {
     !('attestationCandidates' in value) ||
     !('seasonApprovals' in value) ||
     !('trainingGroups' in value) ||
-    !('attendanceSessions' in value)
+    !('attendanceSessions' in value) ||
+    !('monthlyAmounts' in value)
   ) {
     return false;
   }
@@ -133,7 +138,8 @@ function isValidCrmState(value: unknown): value is CrmState {
     Array.isArray(value.attestationCandidates) &&
     Array.isArray(value.seasonApprovals) &&
     Array.isArray(value.trainingGroups) &&
-    Array.isArray(value.attendanceSessions)
+    Array.isArray(value.attendanceSessions) &&
+    Array.isArray(value.monthlyAmounts)
   );
 }
 
@@ -180,6 +186,7 @@ export class CrmStoreService {
     this.stateSignal().trainingGroups.filter((group) => group.active),
   );
   readonly attendanceSessions = computed(() => this.stateSignal().attendanceSessions);
+  readonly monthlyAmounts = computed(() => this.stateSignal().monthlyAmounts);
   readonly seasons = computed(() => this.stateSignal().seasons);
   readonly selectedSeason = this.selectedSeasonSignal.asReadonly();
 
@@ -309,6 +316,7 @@ export class CrmStoreService {
           records: session.records.filter((record) => record.athleteId !== athleteId),
         }))
         .filter((session) => session.records.length > 0),
+      monthlyAmounts: state.monthlyAmounts.filter((item) => item.athleteId !== athleteId),
     }));
     return { ok: true };
   }
@@ -835,6 +843,7 @@ export class CrmStoreService {
       gymLocation: payload.gymLocation.trim(),
       ageCategory: payload.ageCategory.trim(),
       description: payload.description.trim(),
+      sessionPrice: Math.max(0, Math.round(Number(payload.sessionPrice) || 0)),
       active: payload.active,
     };
     this.updateState((state) => ({
@@ -874,6 +883,7 @@ export class CrmStoreService {
       gymLocation: payload.gymLocation.trim(),
       ageCategory: payload.ageCategory.trim(),
       description: payload.description.trim(),
+      sessionPrice: Math.max(0, Math.round(Number(payload.sessionPrice) || 0)),
       active: payload.active,
     };
     this.updateState((state) => ({
@@ -908,7 +918,278 @@ export class CrmStoreService {
       ...state,
       trainingGroups: state.trainingGroups.filter((item) => item.id !== groupId),
       attendanceSessions: state.attendanceSessions.filter((session) => session.groupId !== groupId),
+      monthlyAmounts: state.monthlyAmounts.filter((item) => item.groupId !== groupId),
     }));
+    return { ok: true };
+  }
+
+  toggleAttendanceCell(
+    groupId: string,
+    month: string,
+    slotNumber: number,
+    athleteId: string,
+    present: boolean,
+  ): ActionResult {
+    const group = this.getGroupById(groupId);
+    if (!group) {
+      return { ok: false, error: 'Групу не знайдено.' };
+    }
+    if (!group.active) {
+      return { ok: false, error: 'Неможливо відмічати присутність в архівній групі.' };
+    }
+    if (!this.auth.canMarkAttendanceForGroup(group)) {
+      return {
+        ok: false,
+        error:
+          'Відмічати присутність можуть лише закріплені за групою тренери або Головний адмін.',
+      };
+    }
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      return { ok: false, error: 'Некоректний місяць табеля.' };
+    }
+    if (!Number.isInteger(slotNumber) || slotNumber < 1) {
+      return { ok: false, error: 'Некоректний номер тренування.' };
+    }
+    const user = this.auth.currentUser();
+    if (!user) {
+      return { ok: false, error: 'Необхідно увійти в систему.' };
+    }
+    const updatedAt = new Date().toISOString();
+
+    this.updateState((state) => {
+      const existing = state.attendanceSessions.find(
+        (session) =>
+          session.groupId === groupId &&
+          session.month === month &&
+          session.slotNumber === slotNumber,
+      );
+
+      if (!existing) {
+        if (!present) {
+          return state;
+        }
+        const created: AttendanceSession = {
+          id: generateId('att'),
+          groupId,
+          month,
+          slotNumber,
+          date: '',
+          topic: '',
+          markedByUserId: user.id,
+          markedByName: user.name,
+          updatedAt,
+          records: [{ athleteId, status: 'present', note: '' }],
+        };
+        return { ...state, attendanceSessions: [...state.attendanceSessions, created] };
+      }
+
+      let nextRecords: AttendanceRecord[];
+      if (present) {
+        const hasExisting = existing.records.some((rec) => rec.athleteId === athleteId);
+        nextRecords = hasExisting
+          ? existing.records.map((rec) =>
+              rec.athleteId === athleteId ? { ...rec, status: 'present' } : rec,
+            )
+          : [...existing.records, { athleteId, status: 'present', note: '' }];
+      } else {
+        nextRecords = existing.records.filter((rec) => rec.athleteId !== athleteId);
+      }
+
+      const hasAttended = nextRecords.some(
+        (rec) => rec.status === 'present' || rec.status === 'late',
+      );
+      if (!hasAttended) {
+        return {
+          ...state,
+          attendanceSessions: state.attendanceSessions.filter(
+            (session) => session.id !== existing.id,
+          ),
+        };
+      }
+
+      const updatedSession: AttendanceSession = {
+        ...existing,
+        markedByUserId: user.id,
+        markedByName: user.name,
+        updatedAt,
+        records: nextRecords,
+      };
+      return {
+        ...state,
+        attendanceSessions: state.attendanceSessions.map((session) =>
+          session.id === existing.id ? updatedSession : session,
+        ),
+      };
+    });
+
+    return { ok: true };
+  }
+
+  toggleAttendanceColumn(
+    groupId: string,
+    month: string,
+    slotNumber: number,
+    selectAll: boolean,
+  ): ActionResult {
+    const group = this.getGroupById(groupId);
+    if (!group) {
+      return { ok: false, error: 'Групу не знайдено.' };
+    }
+    if (!group.active) {
+      return { ok: false, error: 'Неможливо відмічати присутність в архівній групі.' };
+    }
+    if (!this.auth.canMarkAttendanceForGroup(group)) {
+      return {
+        ok: false,
+        error:
+          'Відмічати присутність можуть лише закріплені за групою тренери або Головний адмін.',
+      };
+    }
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      return { ok: false, error: 'Некоректний місяць табеля.' };
+    }
+    if (!Number.isInteger(slotNumber) || slotNumber < 1) {
+      return { ok: false, error: 'Некоректний номер тренування.' };
+    }
+    const user = this.auth.currentUser();
+    if (!user) {
+      return { ok: false, error: 'Необхідно увійти в систему.' };
+    }
+    const updatedAt = new Date().toISOString();
+
+    this.updateState((state) => {
+      const existing = state.attendanceSessions.find(
+        (session) =>
+          session.groupId === groupId &&
+          session.month === month &&
+          session.slotNumber === slotNumber,
+      );
+
+      if (!selectAll) {
+        if (!existing) {
+          return state;
+        }
+        return {
+          ...state,
+          attendanceSessions: state.attendanceSessions.filter(
+            (session) => session.id !== existing.id,
+          ),
+        };
+      }
+
+      if (group.athleteIds.length === 0) {
+        return state;
+      }
+
+      const records: AttendanceRecord[] = group.athleteIds.map((athleteId) => ({
+        athleteId,
+        status: 'present',
+        note: '',
+      }));
+
+      if (existing) {
+        const updatedSession: AttendanceSession = {
+          ...existing,
+          markedByUserId: user.id,
+          markedByName: user.name,
+          updatedAt,
+          records,
+        };
+        return {
+          ...state,
+          attendanceSessions: state.attendanceSessions.map((session) =>
+            session.id === existing.id ? updatedSession : session,
+          ),
+        };
+      }
+
+      const created: AttendanceSession = {
+        id: generateId('att'),
+        groupId,
+        month,
+        slotNumber,
+        date: '',
+        topic: '',
+        markedByUserId: user.id,
+        markedByName: user.name,
+        updatedAt,
+        records,
+      };
+      return { ...state, attendanceSessions: [...state.attendanceSessions, created] };
+    });
+
+    return { ok: true };
+  }
+
+  setAttendanceSlotDate(
+    groupId: string,
+    month: string,
+    slotNumber: number,
+    date: string,
+  ): ActionResult {
+    const group = this.getGroupById(groupId);
+    if (!group) {
+      return { ok: false, error: 'Групу не знайдено.' };
+    }
+    if (!group.active || !this.auth.canMarkAttendanceForGroup(group)) {
+      return { ok: false, error: 'Недостатньо прав для зміни дати тренування.' };
+    }
+    this.updateState((state) => ({
+      ...state,
+      attendanceSessions: state.attendanceSessions.map((session) =>
+        session.groupId === groupId &&
+        session.month === month &&
+        session.slotNumber === slotNumber
+          ? { ...session, date: date.trim(), updatedAt: new Date().toISOString() }
+          : session,
+      ),
+    }));
+    return { ok: true };
+  }
+
+  setMonthlyAthleteAmount(
+    groupId: string,
+    month: string,
+    athleteId: string,
+    amount: number | null,
+  ): ActionResult {
+    const group = this.getGroupById(groupId);
+    if (!group) {
+      return { ok: false, error: 'Групу не знайдено.' };
+    }
+    if (!group.active) {
+      return { ok: false, error: 'Неможливо змінювати суму в архівній групі.' };
+    }
+    if (!this.auth.canMarkAttendanceForGroup(group)) {
+      return {
+        ok: false,
+        error: 'Змінювати суму можуть лише закріплені тренери або Головний адмін.',
+      };
+    }
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      return { ok: false, error: 'Некоректний місяць табеля.' };
+    }
+    if (amount !== null && (Number.isNaN(amount) || amount < 0)) {
+      return { ok: false, error: 'Сума не може бути відʼємною.' };
+    }
+
+    this.updateState((state) => {
+      const filtered = state.monthlyAmounts.filter(
+        (item) =>
+          !(item.groupId === groupId && item.month === month && item.athleteId === athleteId),
+      );
+      if (amount === null) {
+        return { ...state, monthlyAmounts: filtered };
+      }
+      const nextItem: MonthlyAthleteAmount = {
+        groupId,
+        month,
+        athleteId,
+        amount: Math.round(amount),
+      };
+      return { ...state, monthlyAmounts: [...filtered, nextItem] };
+    });
+
     return { ok: true };
   }
 
@@ -928,8 +1209,14 @@ export class CrmStoreService {
       };
     }
     const date = payload.date.trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return { ok: false, error: 'Вкажіть коректну дату тренування.' };
+    const month =
+      payload.month && /^\d{4}-\d{2}$/.test(payload.month)
+        ? payload.month
+        : /^\d{4}-\d{2}-\d{2}$/.test(date)
+          ? date.slice(0, 7)
+          : '';
+    if (!month) {
+      return { ok: false, error: 'Вкажіть коректну дату або місяць тренування.' };
     }
     const dedupMap = new Map<string, AttendanceRecord>();
     for (const record of payload.records) {
@@ -951,12 +1238,19 @@ export class CrmStoreService {
     const topic = payload.topic.trim();
 
     this.updateState((state) => {
-      const existing = state.attendanceSessions.find(
-        (session) => session.groupId === payload.groupId && session.date === date,
-      );
+      const existing = state.attendanceSessions.find((session) => {
+        if (session.groupId !== payload.groupId || session.month !== month) {
+          return false;
+        }
+        if (payload.slotNumber !== undefined) {
+          return session.slotNumber === payload.slotNumber;
+        }
+        return Boolean(date && session.date === date);
+      });
       if (existing) {
         const updatedSession: AttendanceSession = {
           ...existing,
+          date: date || existing.date,
           topic,
           markedByUserId: user.id,
           markedByName: user.name,
@@ -970,9 +1264,17 @@ export class CrmStoreService {
           ),
         };
       }
+      const existingMonthSlots = state.attendanceSessions
+        .filter((s) => s.groupId === payload.groupId && s.month === month)
+        .map((s) => s.slotNumber);
+      const nextSlot =
+        payload.slotNumber ??
+        (existingMonthSlots.length > 0 ? Math.max(...existingMonthSlots) + 1 : 1);
       const newSession: AttendanceSession = {
         id: generateId('att'),
         groupId: payload.groupId,
+        month,
+        slotNumber: nextSlot,
         date,
         topic,
         markedByUserId: user.id,
