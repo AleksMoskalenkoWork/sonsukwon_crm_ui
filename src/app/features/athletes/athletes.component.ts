@@ -1,0 +1,360 @@
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTableModule } from '@angular/material/table';
+import { MatTooltipModule } from '@angular/material/tooltip';
+
+import { BELT_DEFINITIONS } from '../../core/models/belt.model';
+import { Athlete } from '../../core/models/crm.models';
+import { AuthService } from '../../core/services/auth.service';
+import { AthletePayload, CrmStoreService } from '../../core/services/crm-store.service';
+import { calculateAge } from '../../core/utils/scoring.util';
+import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badge.component';
+import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
+import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.component';
+
+@Component({
+  selector: 'app-athletes',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    DatePipe,
+    FormsModule,
+    MatTableModule,
+    MatButtonModule,
+    MatIconModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    MatSlideToggleModule,
+    MatTooltipModule,
+    PageHeaderComponent,
+    BeltBadgeComponent,
+  ],
+  template: `
+    <div class="page-container">
+      <app-page-header
+        title="База спортсменів"
+        subtitle="Пояси (колір і куп/дан), вага, дата народження, статус членства та редагування профілів"
+      >
+        <button mat-flat-button type="button" (click)="openCreateDialog()">
+          <mat-icon aria-hidden="true">person_add</mat-icon>
+          Додати спортсмена
+        </button>
+      </app-page-header>
+
+      <div class="filter-bar">
+        <mat-form-field appearance="outline" class="filter-field-search">
+          <mat-label>Пошук за ПІБ або приміткою</mat-label>
+          <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+          <input
+            matInput
+            [ngModel]="searchTerm()"
+            (ngModelChange)="searchTerm.set($event)"
+            placeholder="Введіть ім'я..."
+          />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="filter-field">
+          <mat-label>Тренер</mat-label>
+          <mat-select [ngModel]="coachFilter()" (ngModelChange)="coachFilter.set($event)">
+            <mat-option value="all">Усі тренери</mat-option>
+            @for (coach of store.coaches(); track coach.id) {
+              <mat-option [value]="coach.id">{{ coach.fullName }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="filter-field">
+          <mat-label>Пояс</mat-label>
+          <mat-select [ngModel]="beltFilter()" (ngModelChange)="beltFilter.set($event)">
+            <mat-option value="all">Усі пояси</mat-option>
+            @for (belt of belts; track belt.rank) {
+              <mat-option [value]="belt.rank">{{ belt.label }} · {{ belt.colorName }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="filter-field">
+          <mat-label>Статус</mat-label>
+          <mat-select [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+            <mat-option value="all">Усі</mat-option>
+            <mat-option value="active">Активні</mat-option>
+            <mat-option value="inactive">Неактивні</mat-option>
+          </mat-select>
+        </mat-form-field>
+
+        @if (!auth.isHeadAdmin()) {
+          <mat-slide-toggle
+            class="only-mine-toggle"
+            [ngModel]="onlyMine()"
+            (ngModelChange)="onlyMine.set($event)"
+          >
+            Тільки мої
+          </mat-slide-toggle>
+        }
+      </div>
+
+      <section class="surface-card">
+        <div class="table-meta">
+          <span>Знайдено спортсменів: <strong>{{ filteredAthletes().length }}</strong></span>
+          <span>Активних: <strong>{{ filteredActiveCount() }}</strong></span>
+        </div>
+
+        @if (filteredAthletes().length === 0) {
+          <div class="empty-state">
+            <mat-icon aria-hidden="true">person_search</mat-icon>
+            <span>За вибраними фільтрами спортсменів не знайдено.</span>
+          </div>
+        } @else {
+          <div class="table-wrapper">
+            <table mat-table [dataSource]="filteredAthletes()" class="data-table">
+              <ng-container matColumnDef="fullName">
+                <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
+                <td mat-cell *matCellDef="let athlete">
+                  <div class="cell-primary">{{ athlete.fullName }}</div>
+                  <div class="cell-secondary">
+                    {{ athlete.phone || 'Без телефону' }}
+                    @if (athlete.notes) {
+                      · {{ athlete.notes }}
+                    }
+                  </div>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="belt">
+                <th mat-header-cell *matHeaderCellDef>Пояс / куп</th>
+                <td mat-cell *matCellDef="let athlete">
+                  <app-belt-badge [rank]="athlete.beltRank" />
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="weight">
+                <th mat-header-cell *matHeaderCellDef>Вага</th>
+                <td mat-cell *matCellDef="let athlete">{{ athlete.weightKg }} кг</td>
+              </ng-container>
+
+              <ng-container matColumnDef="birthDate">
+                <th mat-header-cell *matHeaderCellDef>Дата народження</th>
+                <td mat-cell *matCellDef="let athlete">
+                  <div>{{ athlete.birthDate | date: 'dd.MM.yyyy' }}</div>
+                  <div class="cell-secondary">{{ age(athlete.birthDate) }} р.</div>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="coach">
+                <th mat-header-cell *matHeaderCellDef>Тренер</th>
+                <td mat-cell *matCellDef="let athlete">{{ coachName(athlete.coachId) }}</td>
+              </ng-container>
+
+              <ng-container matColumnDef="status">
+                <th mat-header-cell *matHeaderCellDef>Статус</th>
+                <td mat-cell *matCellDef="let athlete">
+                  <span
+                    class="status-badge"
+                    [class.status-active]="athlete.active"
+                    [class.status-inactive]="!athlete.active"
+                  >
+                    {{ athlete.active ? 'Активний' : 'Неактивний' }}
+                  </span>
+                </td>
+              </ng-container>
+
+              <ng-container matColumnDef="actions">
+                <th mat-header-cell *matHeaderCellDef>Дії</th>
+                <td mat-cell *matCellDef="let athlete">
+                  <div class="actions-cell">
+                    @if (auth.canEditAthlete(athlete)) {
+                      <button
+                        mat-icon-button
+                        type="button"
+                        (click)="openEditDialog(athlete)"
+                        matTooltip="Редагувати профіль"
+                        [attr.aria-label]="'Редагувати ' + athlete.fullName"
+                      >
+                        <mat-icon aria-hidden="true">edit</mat-icon>
+                      </button>
+                    } @else {
+                      <mat-icon
+                        class="locked-icon"
+                        matTooltip="Лише перегляд (спортсмен іншого тренера)"
+                        aria-label="Лише перегляд"
+                      >
+                        lock
+                      </mat-icon>
+                    }
+                    @if (auth.canDeleteAthlete()) {
+                      <button
+                        mat-icon-button
+                        type="button"
+                        (click)="deleteAthlete(athlete)"
+                        matTooltip="Видалити спортсмена"
+                        [attr.aria-label]="'Видалити ' + athlete.fullName"
+                      >
+                        <mat-icon aria-hidden="true">delete_outline</mat-icon>
+                      </button>
+                    }
+                  </div>
+                </td>
+              </ng-container>
+
+              <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+              <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+            </table>
+          </div>
+        }
+      </section>
+    </div>
+  `,
+  styles: `
+    .only-mine-toggle {
+      margin-bottom: 16px;
+    }
+
+    .table-meta {
+      display: flex;
+      gap: 20px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--crm-border);
+      font-size: 0.85rem;
+      color: var(--crm-text-muted);
+    }
+
+    .locked-icon {
+      color: #8294ad;
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
+      margin: 10px;
+    }
+  `,
+})
+export class AthletesComponent {
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+
+  protected readonly store = inject(CrmStoreService);
+  protected readonly auth = inject(AuthService);
+  protected readonly belts = BELT_DEFINITIONS;
+  protected readonly displayedColumns = [
+    'fullName',
+    'belt',
+    'weight',
+    'birthDate',
+    'coach',
+    'status',
+    'actions',
+  ];
+
+  protected readonly searchTerm = signal('');
+  protected readonly coachFilter = signal('all');
+  protected readonly beltFilter = signal('all');
+  protected readonly statusFilter = signal<'all' | 'active' | 'inactive'>('all');
+  protected readonly onlyMine = signal(false);
+
+  protected readonly coachMap = computed(
+    () => new Map(this.store.coaches().map((coach) => [coach.id, coach.fullName])),
+  );
+
+  protected readonly filteredAthletes = computed(() => {
+    const query = this.searchTerm().trim().toLowerCase();
+    const coachId = this.coachFilter();
+    const belt = this.beltFilter();
+    const status = this.statusFilter();
+    const mineOnly = !this.auth.isHeadAdmin() && this.onlyMine();
+    const currentCoachId = this.auth.currentCoachId();
+
+    return this.store
+      .athletes()
+      .filter((athlete) => {
+        if (mineOnly && athlete.coachId !== currentCoachId) {
+          return false;
+        }
+        if (coachId !== 'all' && athlete.coachId !== coachId) {
+          return false;
+        }
+        if (belt !== 'all' && athlete.beltRank !== belt) {
+          return false;
+        }
+        if (status === 'active' && !athlete.active) {
+          return false;
+        }
+        if (status === 'inactive' && athlete.active) {
+          return false;
+        }
+        if (
+          query &&
+          !athlete.fullName.toLowerCase().includes(query) &&
+          !athlete.notes.toLowerCase().includes(query)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.fullName.localeCompare(b.fullName, 'uk'));
+  });
+
+  protected readonly filteredActiveCount = computed(
+    () => this.filteredAthletes().filter((athlete) => athlete.active).length,
+  );
+
+  protected coachName(coachId: string): string {
+    return this.coachMap().get(coachId) ?? 'Не призначено';
+  }
+
+  protected age(birthDate: string): number {
+    return calculateAge(birthDate);
+  }
+
+  protected openCreateDialog(): void {
+    const ref = this.dialog.open<AthleteDialogComponent, AthleteDialogData, AthletePayload>(
+      AthleteDialogComponent,
+      { data: { athlete: null }, maxWidth: '580px' },
+    );
+    ref.afterClosed().subscribe((payload) => {
+      if (!payload) {
+        return;
+      }
+      const res = this.store.addAthlete(payload);
+      this.snackBar.open(
+        res.ok ? 'Спортсмена успішно додано.' : (res.error ?? 'Помилка збереження.'),
+        'OK',
+        { duration: 3000 },
+      );
+    });
+  }
+
+  protected openEditDialog(athlete: Athlete): void {
+    const ref = this.dialog.open<AthleteDialogComponent, AthleteDialogData, AthletePayload>(
+      AthleteDialogComponent,
+      { data: { athlete }, maxWidth: '580px' },
+    );
+    ref.afterClosed().subscribe((payload) => {
+      if (!payload) {
+        return;
+      }
+      const res = this.store.updateAthlete(athlete.id, payload);
+      this.snackBar.open(
+        res.ok ? 'Профіль спортсмена оновлено.' : (res.error ?? 'Помилка оновлення.'),
+        'OK',
+        { duration: 3000 },
+      );
+    });
+  }
+
+  protected deleteAthlete(athlete: Athlete): void {
+    const res = this.store.deleteAthlete(athlete.id);
+    this.snackBar.open(
+      res.ok ? `Спортсмена ${athlete.fullName} видалено.` : (res.error ?? 'Помилка видалення.'),
+      'OK',
+      { duration: 3000 },
+    );
+  }
+}

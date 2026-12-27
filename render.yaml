@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: sonsukwon-crm-ui
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist/sonsukwon/browser
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
