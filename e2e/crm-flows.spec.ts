@@ -140,4 +140,35 @@ test.describe('Sonsukwon ITF CRM critical flows', () => {
     await expect(page.getByText('Ірина Савченко')).toBeHidden();
     await expect(page.getByText('Дмитро Коваленко')).toBeHidden();
   });
+
+  test('head admin edits own profile and changes password', async ({ page }) => {
+    await setupSupabaseMock(page);
+    await loginAsHeadAdmin(page);
+
+    await page.getByRole('button', { name: /меню користувача/ }).click();
+    await page.getByRole('menuitem', { name: 'Редагувати профіль' }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading', { name: 'Редагування профілю' })).toBeVisible();
+
+    await dialog.getByLabel('ПІБ').fill('Сергій Герасименко (Оновлено)');
+    await dialog.getByLabel('Посада / титул').fill('Головний адмін · VI Дан');
+    await dialog.getByRole('button', { name: 'Зберегти дані' }).click();
+
+    await expect(page.getByText('Профіль оновлено.')).toBeVisible();
+    await expect(page.locator('.role-summary-name')).toContainText('Сергій Герасименко (Оновлено)');
+    await expect(page.locator('.role-summary-title')).toContainText('Головний адмін · VI Дан');
+
+    await dialog.getByLabel('Новий пароль').fill('newpass123');
+    await dialog.getByLabel('Підтвердження пароля').fill('other123');
+    await dialog.getByLabel('Підтвердження пароля').blur();
+    await expect(dialog.getByText('Паролі не співпадають.')).toBeVisible();
+
+    await dialog.getByLabel('Підтвердження пароля').fill('newpass123');
+    await dialog.getByRole('button', { name: 'Змінити пароль' }).click();
+    await expect(page.getByText('Пароль успішно змінено.')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Закрити' }).click();
+    await expect(dialog).toBeHidden();
+  });
 });

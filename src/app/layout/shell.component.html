@@ -47,6 +47,15 @@
             <span class="role-summary-name">{{ user.name }}</span>
             <span class="role-summary-title">{{ auth.isHeadAdmin() ? user.title : user.roleModelName }}</span>
           </div>
+          <button
+            mat-icon-button
+            type="button"
+            class="profile-edit-btn"
+            aria-label="Редагувати профіль"
+            (click)="openProfileDialog()"
+          >
+            <mat-icon aria-hidden="true">edit</mat-icon>
+          </button>
         </div>
       </div>
     </mat-sidenav>
@@ -111,6 +120,10 @@
             </div>
           </div>
           <mat-divider />
+          <button mat-menu-item type="button" (click)="openProfileDialog()">
+            <mat-icon aria-hidden="true">manage_accounts</mat-icon>
+            <span>Редагувати профіль</span>
+          </button>
           <button mat-menu-item type="button" (click)="logout()">
             <mat-icon aria-hidden="true">logout</mat-icon>
             <span>Вийти</span>

@@ -57,7 +57,9 @@ test.describe('WCAG AA Accessibility (AXE)', () => {
     await assertNoAxeViolations(page, '/coaches (tab: Загальний перелік тренерів)');
 
     await page.getByRole('tab', { name: 'Профілі' }).click();
-    await expect(page.getByText('Дмитро Коваленко')).toBeVisible();
+    await expect(
+      page.getByRole('tabpanel', { name: 'Профілі' }).getByText('Дмитро Коваленко'),
+    ).toBeVisible();
     await assertNoAxeViolations(page, '/coaches (tab: Профілі)');
 
     await page.getByRole('tab', { name: 'Рейтинг тренерів' }).click();
@@ -128,5 +130,13 @@ test.describe('WCAG AA Accessibility (AXE)', () => {
       await expect(page.getByRole('heading', { name: item.heading })).toBeVisible();
       await assertNoAxeViolations(page, String(item.heading));
     }
+  });
+
+  test('profile dialog has no AXE violations', async ({ page }) => {
+    await setupSupabaseMock(page);
+    await loginAsHeadAdmin(page);
+    await page.getByRole('button', { name: 'Редагувати профіль' }).click();
+    await expect(page.getByRole('heading', { name: 'Редагування профілю' })).toBeVisible();
+    await assertNoAxeViolations(page, 'Profile dialog');
   });
 });

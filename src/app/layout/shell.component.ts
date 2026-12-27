@@ -2,6 +2,7 @@ import { BreakpointObserver } from '@angular/cdk/layout';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatIconModule } from '@angular/material/icon';
 import {
@@ -20,6 +21,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { CrmModuleId, getShortEnabledModules } from '../core/models/rbac.model';
 import { AuthService } from '../core/services/auth.service';
 import { CrmStoreService } from '../core/services/crm-store.service';
+import { ProfileDialogComponent } from '../features/auth/profile-dialog.component';
 
 interface NavItem {
   readonly moduleId: CrmModuleId;
@@ -82,6 +84,7 @@ const ALL_NAV_ITEMS: readonly NavItem[] = [
 })
 export class ShellComponent {
   private readonly breakpointObserver = inject(BreakpointObserver);
+  private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly router = inject(Router);
 
@@ -154,6 +157,13 @@ export class ShellComponent {
 
   protected selectSeason(season: string): void {
     this.store.setSelectedSeason(season);
+  }
+
+  protected openProfileDialog(): void {
+    this.dialog.open(ProfileDialogComponent, {
+      width: '520px',
+      maxWidth: '95vw',
+    });
   }
 
   protected async logout(): Promise<void> {

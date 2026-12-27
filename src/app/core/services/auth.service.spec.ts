@@ -28,6 +28,7 @@ describe('AuthService', () => {
   let currentProfileRow: MockProfileRow | null;
   let signInResult: { data: { user: { id: string } | null }; error: Error | null };
   let signOutMock: ReturnType<typeof vi.fn>;
+  let updateUserMock: ReturnType<typeof vi.fn>;
   let authChangeCb: ((event: string, session: { user: { id: string } } | null) => void) | null;
 
   const makeMockSupabase = () => ({
@@ -44,11 +45,29 @@ describe('AuthService', () => {
             maybeSingle: vi.fn(async () => ({ data: currentProfileRow, error: null })),
           })),
         })),
+        update: vi.fn((payload: { full_name: string; title: string }) => ({
+          eq: vi.fn(() => ({
+            select: vi.fn(() => ({
+              single: vi.fn(async () => {
+                if (!currentProfileRow) {
+                  return { data: null, error: { message: 'Profile not found' } };
+                }
+                currentProfileRow = {
+                  ...currentProfileRow,
+                  full_name: payload.full_name,
+                  title: payload.title,
+                };
+                return { data: currentProfileRow, error: null };
+              }),
+            })),
+          })),
+        })),
       })),
     },
     getSession: vi.fn(async () => ({ data: { session: null }, error: null })),
     signInWithPassword: vi.fn(async () => signInResult),
     signOut: signOutMock,
+    updateUser: updateUserMock,
   });
 
   beforeEach(() => {
@@ -56,6 +75,7 @@ describe('AuthService', () => {
     currentProfileRow = null;
     signInResult = { data: { user: null }, error: new Error('Invalid login') };
     signOutMock = vi.fn(async () => ({ error: null }));
+    updateUserMock = vi.fn(async () => ({ data: { user: { id: 'admin-uuid' } }, error: null }));
     authChangeCb = null;
 
     TestBed.configureTestingModule({
@@ -235,5 +255,60 @@ describe('AuthService', () => {
     });
     expect(auth.canViewAttendanceReport()).toBe(true);
     expect(auth.isAttendanceRestrictedToCurrentMonth()).toBe(false);
+  });
+
+  it('updates current user profile and reflects changes in currentUser signal', async () => {
+    currentProfileRow = {
+      id: 'admin-uuid',
+      email: 'admin@sonsukwon.ua',
+      full_name: 'Сергій Герасименко',
+      title: 'Головний адмін · V Дан',
+      is_head_admin: true,
+      coach_id: null,
+      role_model_id: null,
+      active: true,
+    };
+    signInResult = { data: { user: { id: 'admin-uuid' } }, error: null };
+    await auth.login('admin@sonsukwon.ua', 'test-password');
+
+    const badRes = await auth.updateProfile({ fullName: 'А', title: '' });
+    expect(badRes.ok).toBe(false);
+
+    const okRes = await auth.updateProfile({
+      fullName: 'Сергій Герасименко (Оновлено)',
+      title: 'Головний адмін · VI Дан',
+    });
+    expect(okRes.ok).toBe(true);
+    expect(auth.currentUser()?.name).toBe('Сергій Герасименко (Оновлено)');
+    expect(auth.currentUser()?.title).toBe('Головний адмін · VI Дан');
+    expect(updateUserMock).toHaveBeenCalledWith({
+      data: {
+        full_name: 'Сергій Герасименко (Оновлено)',
+        title: 'Головний адмін · VI Дан',
+      },
+    });
+  });
+
+  it('updates password via Supabase Auth and enforces minimum password length', async () => {
+    currentProfileRow = {
+      id: 'admin-uuid',
+      email: 'admin@sonsukwon.ua',
+      full_name: 'Сергій Герасименко',
+      title: 'Головний адмін · V Дан',
+      is_head_admin: true,
+      coach_id: null,
+      role_model_id: null,
+      active: true,
+    };
+    signInResult = { data: { user: { id: 'admin-uuid' } }, error: null };
+    await auth.login('admin@sonsukwon.ua', 'test-password');
+
+    const shortRes = await auth.updatePassword('12345');
+    expect(shortRes.ok).toBe(false);
+    expect(updateUserMock).not.toHaveBeenCalled();
+
+    const okRes = await auth.updatePassword('newpass123');
+    expect(okRes.ok).toBe(true);
+    expect(updateUserMock).toHaveBeenCalledWith({ password: 'newpass123' });
   });
 });

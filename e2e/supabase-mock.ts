@@ -76,6 +76,7 @@ export async function setupSupabaseMock(
 ): Promise<void> {
   let coaches: MockCoachRow[] = initialCoaches.map((c) => ({ ...c }));
   let seq = coaches.length;
+  let profile = buildMockProfile();
 
   await page.route(`${SUPABASE_ORIGIN}/**`, async (route) => {
     const request = route.request();
@@ -143,20 +144,55 @@ export async function setupSupabaseMock(
       await route.fulfill({
         status: 200,
         headers: jsonHeaders,
-        body: JSON.stringify(buildMockUser()),
+        body: JSON.stringify({
+          ...buildMockUser(),
+          user_metadata: { full_name: profile.full_name, title: profile.title },
+        }),
+      });
+      return;
+    }
+
+    if (url.pathname.startsWith('/auth/v1/user') && (method === 'PUT' || method === 'PATCH')) {
+      const body = (request.postDataJSON() ?? {}) as { data?: { full_name?: string; title?: string } };
+      await route.fulfill({
+        status: 200,
+        headers: jsonHeaders,
+        body: JSON.stringify({
+          ...buildMockUser(),
+          user_metadata: {
+            full_name: body.data?.full_name ?? profile.full_name,
+            title: body.data?.title ?? profile.title,
+          },
+        }),
       });
       return;
     }
 
     // REST: user_profiles
-    if (url.pathname.startsWith('/rest/v1/user_profiles') && method === 'GET') {
-      const profile = buildMockProfile();
-      await route.fulfill({
-        status: 200,
-        headers: jsonHeaders,
-        body: JSON.stringify(wantsObject ? profile : [profile]),
-      });
-      return;
+    if (url.pathname.startsWith('/rest/v1/user_profiles')) {
+      if (method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          headers: jsonHeaders,
+          body: JSON.stringify(wantsObject ? profile : [profile]),
+        });
+        return;
+      }
+
+      if (method === 'PATCH') {
+        const raw = (request.postDataJSON() ?? {}) as { full_name?: string; title?: string };
+        profile = {
+          ...profile,
+          full_name: raw.full_name !== undefined ? String(raw.full_name) : profile.full_name,
+          title: raw.title !== undefined ? String(raw.title) : profile.title,
+        };
+        await route.fulfill({
+          status: 200,
+          headers: jsonHeaders,
+          body: JSON.stringify(wantsObject ? profile : [profile]),
+        });
+        return;
+      }
     }
 
     // REST: coaches

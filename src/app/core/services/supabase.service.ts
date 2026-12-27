@@ -80,6 +80,10 @@ export class SupabaseService {
     return this.supabase.auth.signOut();
   }
 
+  async updateUser(attributes: { password?: string; data?: Record<string, unknown> }) {
+    return this.supabase.auth.updateUser(attributes);
+  }
+
   // --- Storage ---
 
   async uploadFile(

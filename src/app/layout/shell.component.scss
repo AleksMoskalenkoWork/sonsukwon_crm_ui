@@ -131,6 +131,13 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  flex: 1 1 auto;
+}
+
+.profile-edit-btn {
+  color: #e2e8f0;
+  --mat-icon-button-icon-color: #e2e8f0;
+  flex-shrink: 0;
 }
 
 .role-summary-name {

@@ -32,6 +32,11 @@ export interface UserProfile {
   readonly active: boolean;
 }
 
+export interface UpdateProfilePayload {
+  readonly fullName: string;
+  readonly title: string;
+}
+
 interface UserProfileRow {
   id: string;
   email: string;
@@ -172,6 +177,55 @@ export class AuthService {
   async logout(): Promise<void> {
     this.profileSignal.set(null);
     await this.supabase.signOut();
+  }
+
+  async updateProfile(payload: UpdateProfilePayload): Promise<ActionResult> {
+    const account = this.currentAccount();
+    if (!account) {
+      return { ok: false, error: 'Необхідна авторизація.' };
+    }
+    const fullName = payload.fullName.trim();
+    const title = payload.title.trim();
+    if (fullName.length < 2) {
+      return { ok: false, error: 'Вкажіть ПІБ (щонайменше 2 символи).' };
+    }
+
+    const { data, error } = await this.supabase.client
+      .from('user_profiles')
+      .update({ full_name: fullName, title })
+      .eq('id', account.id)
+      .select('id, email, full_name, title, is_head_admin, coach_id, role_model_id, active')
+      .single<UserProfileRow>();
+
+    if (error || !data) {
+      return { ok: false, error: error?.message ?? 'Не вдалося оновити профіль.' };
+    }
+
+    this.profileSignal.set(mapProfileRow(data));
+
+    try {
+      await this.supabase.updateUser({ data: { full_name: fullName, title } });
+    } catch {
+      // Metadata sync is best-effort; profile table is already updated.
+    }
+
+    return { ok: true };
+  }
+
+  async updatePassword(newPassword: string): Promise<ActionResult> {
+    if (!this.isAuthenticated()) {
+      return { ok: false, error: 'Необхідна авторизація.' };
+    }
+    if (newPassword.length < 6) {
+      return { ok: false, error: 'Пароль має містити щонайменше 6 символів.' };
+    }
+
+    const { error } = await this.supabase.updateUser({ password: newPassword });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+
+    return { ok: true };
   }
 
   private async loadInitialSession(): Promise<void> {
