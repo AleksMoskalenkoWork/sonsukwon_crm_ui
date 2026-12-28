@@ -41,18 +41,24 @@ This will compile your project and store the build artifacts in the `dist/` dire
 To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
 
 ```bash
-ng test
+npm test -- --watch=false
 ```
 
-## Running end-to-end tests
+## Running end-to-end & accessibility tests
 
-For end-to-end (e2e) testing, run:
+To run Playwright E2E and WCAG AA (`@axe-core/playwright`) tests:
 
 ```bash
-ng e2e
+npm run test:e2e
 ```
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+To type-check the E2E suite without emitting files:
+
+```bash
+npx tsc -p tsconfig.e2e.json --noEmit
+```
+
+Manual test design matrix, edge cases, and bug report template: [e2e/QA_MANUAL_CHECKLIST.md](e2e/QA_MANUAL_CHECKLIST.md).
 
 ## Additional Resources
 

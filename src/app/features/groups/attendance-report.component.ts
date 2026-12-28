@@ -169,7 +169,12 @@ import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badg
           </div>
         } @else {
           <div class="table-wrapper">
-            <table mat-table [dataSource]="groupRows()" class="data-table">
+            <table
+              mat-table
+              [dataSource]="groupRows()"
+              class="data-table"
+              aria-label="Зведення відвідуваності по групах"
+            >
               <ng-container matColumnDef="group">
                 <th mat-header-cell *matHeaderCellDef>Група</th>
                 <td mat-cell *matCellDef="let row">
@@ -223,8 +228,19 @@ import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badg
         <div class="section-header">
           <h3 class="section-title">Зведення по тренерах</h3>
         </div>
-        <div class="table-wrapper">
-          <table mat-table [dataSource]="coachRows()" class="data-table">
+        @if (coachRows().length === 0) {
+          <div class="empty-state">
+            <mat-icon aria-hidden="true">sports_martial_arts</mat-icon>
+            <span>Немає тренерів для відображення.</span>
+          </div>
+        } @else {
+          <div class="table-wrapper">
+            <table
+              mat-table
+              [dataSource]="coachRows()"
+              class="data-table"
+              aria-label="Зведення відвідуваності по тренерах"
+            >
             <ng-container matColumnDef="coach">
               <th mat-header-cell *matHeaderCellDef>Тренер</th>
               <td mat-cell *matCellDef="let row">
@@ -268,7 +284,8 @@ import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badg
             <tr mat-header-row *matHeaderRowDef="coachColumns"></tr>
             <tr mat-row *matRowDef="let row; columns: coachColumns"></tr>
           </table>
-        </div>
+          </div>
+        }
       </section>
 
       <section class="surface-card">
@@ -283,6 +300,17 @@ import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badg
               (input)="onAthleteSearch($event)"
               placeholder="ПІБ спортсмена..."
             />
+            @if (athleteSearch().length > 0) {
+              <button
+                mat-icon-button
+                matSuffix
+                type="button"
+                aria-label="Очистити пошук спортсмена"
+                (click)="athleteSearch.set('')"
+              >
+                <mat-icon aria-hidden="true">close</mat-icon>
+              </button>
+            }
           </mat-form-field>
         </div>
         @if (filteredAthleteRows().length === 0) {
@@ -292,7 +320,12 @@ import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badg
           </div>
         } @else {
           <div class="table-wrapper">
-            <table mat-table [dataSource]="filteredAthleteRows()" class="data-table">
+            <table
+              mat-table
+              [dataSource]="filteredAthleteRows()"
+              class="data-table"
+              aria-label="Деталізація відвідуваності по спортсменах"
+            >
               <ng-container matColumnDef="num">
                 <th mat-header-cell *matHeaderCellDef>№</th>
                 <td mat-cell *matCellDef="let row; let i = index">{{ i + 1 }}</td>
@@ -465,7 +498,7 @@ export class AttendanceReportComponent {
 
   protected readonly formatMonth = formatMonthLabelUk;
 
-  protected readonly groupColumns = [
+  protected readonly groupColumns: readonly string[] = [
     'group',
     'coaches',
     'sessions',
@@ -473,8 +506,22 @@ export class AttendanceReportComponent {
     'rate',
     'amount',
   ];
-  protected readonly coachColumns = ['coach', 'groups', 'sessions', 'attended', 'rate', 'amount'];
-  protected readonly athleteColumns = ['num', 'athlete', 'groups', 'attended', 'rate', 'amount'];
+  protected readonly coachColumns: readonly string[] = [
+    'coach',
+    'groups',
+    'sessions',
+    'attended',
+    'rate',
+    'amount',
+  ];
+  protected readonly athleteColumns: readonly string[] = [
+    'num',
+    'athlete',
+    'groups',
+    'attended',
+    'rate',
+    'amount',
+  ];
 
   protected readonly availableMonths = computed(() => {
     const months = new Set<string>([this.currentMonth, this.previousMonth]);

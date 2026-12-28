@@ -182,7 +182,17 @@ import {
 
         <mat-tab [label]="'Користувачі та ролі (' + rbacStore.userAccounts().length + ')'">
           <div class="tab-content">
-            <div class="table-wrapper">
+            @if (rbacStore.userAccounts().length === 0) {
+              <div class="empty-state">
+                <mat-icon aria-hidden="true">manage_accounts</mat-icon>
+                <span>Облікових записів ще не додано.</span>
+                <button mat-flat-button type="button" (click)="openCreateUser()">
+                  <mat-icon aria-hidden="true">person_add</mat-icon>
+                  Новий користувач
+                </button>
+              </div>
+            } @else {
+              <div class="table-wrapper">
               <table
                 mat-table
                 [dataSource]="rbacStore.userAccounts()"
@@ -292,7 +302,8 @@ import {
                 <tr mat-header-row *matHeaderRowDef="userColumns"></tr>
                 <tr mat-row *matRowDef="let row; columns: userColumns"></tr>
               </table>
-            </div>
+              </div>
+            }
           </div>
         </mat-tab>
       </mat-tab-group>

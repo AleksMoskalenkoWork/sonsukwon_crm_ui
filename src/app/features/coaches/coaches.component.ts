@@ -81,6 +81,17 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                   (input)="onSearchInput($event)"
                   placeholder="ПІБ, спеціалізація, зал або телефон"
                 />
+                @if (searchQuery().length > 0) {
+                  <button
+                    mat-icon-button
+                    matSuffix
+                    type="button"
+                    aria-label="Очистити пошук"
+                    (click)="searchQuery.set('')"
+                  >
+                    <mat-icon aria-hidden="true">close</mat-icon>
+                  </button>
+                }
               </mat-form-field>
 
               <mat-form-field appearance="outline" class="status-field" subscriptSizing="dynamic">
@@ -94,12 +105,28 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                   <mat-option value="inactive">Неактивні ({{ inactiveCount() }})</mat-option>
                 </mat-select>
               </mat-form-field>
+
+              @if (hasActiveFilters()) {
+                <button mat-stroked-button type="button" (click)="resetFilters()">
+                  <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+                  Скинути фільтри
+                </button>
+              }
             </div>
 
             @if (coachesService.error()) {
               <div class="error-banner" role="alert">
                 <mat-icon aria-hidden="true">error_outline</mat-icon>
-                <span>{{ coachesService.error() }}</span>
+                <span class="error-banner-text">{{ coachesService.error() }}</span>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  (click)="reload()"
+                  [disabled]="coachesService.loading()"
+                >
+                  <mat-icon aria-hidden="true">refresh</mat-icon>
+                  Спробувати ще раз
+                </button>
               </div>
             }
 
@@ -122,6 +149,11 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                   <button mat-flat-button type="button" (click)="openCreateDialog()">
                     <mat-icon aria-hidden="true">person_add</mat-icon>
                     Додати тренера
+                  </button>
+                } @else if (hasActiveFilters()) {
+                  <button mat-stroked-button type="button" (click)="resetFilters()">
+                    <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+                    Скинути фільтри
                   </button>
                 }
               </div>
@@ -386,17 +418,6 @@ type StatusFilter = 'all' | 'active' | 'inactive';
       color: var(--crm-text-muted);
     }
 
-    .error-banner {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: var(--crm-danger-bg);
-      color: var(--crm-danger-fg);
-      font-size: 0.875rem;
-    }
-
     .actions-cell {
       white-space: nowrap;
     }
@@ -503,6 +524,10 @@ export class CoachesComponent {
   protected readonly searchQuery = signal('');
   protected readonly statusFilter = signal<StatusFilter>('all');
 
+  protected readonly hasActiveFilters = computed(
+    () => this.searchQuery().trim().length > 0 || this.statusFilter() !== 'all',
+  );
+
   protected readonly inactiveCount = computed(
     () => this.coachesService.coaches().filter((c) => !c.active).length,
   );
@@ -550,6 +575,11 @@ export class CoachesComponent {
     if (target instanceof HTMLInputElement) {
       this.searchQuery.set(target.value);
     }
+  }
+
+  protected resetFilters(): void {
+    this.searchQuery.set('');
+    this.statusFilter.set('all');
   }
 
   protected reload(): void {

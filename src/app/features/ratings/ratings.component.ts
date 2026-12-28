@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSelectModule } from '@angular/material/select';
@@ -24,6 +25,7 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     ReactiveFormsModule,
+    MatButtonModule,
     MatTabsModule,
     MatTableModule,
     MatFormFieldModule,
@@ -70,12 +72,42 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
             <mat-option value="dan">Чорні пояси (Дани)</mat-option>
           </mat-select>
         </mat-form-field>
+
+        @if (hasActiveFilters()) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="filter-reset-btn"
+            (click)="resetFilters()"
+          >
+            <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+            Скинути фільтри
+          </button>
+        }
       </form>
 
       <mat-tab-group class="surface-card" animationDuration="150ms">
         <mat-tab label="За зайнятими місцями">
           <div class="tab-wrap">
-            <div class="table-wrapper">
+            @if (byPlacement().length === 0) {
+              <div class="empty-state">
+                <mat-icon aria-hidden="true">leaderboard</mat-icon>
+                <span>
+                  {{
+                    hasActiveFilters()
+                      ? 'За вибраними фільтрами немає записів рейтингу.'
+                      : 'Даних для рейтингу змагань ще немає.'
+                  }}
+                </span>
+                @if (hasActiveFilters()) {
+                  <button mat-stroked-button type="button" (click)="resetFilters()">
+                    <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+                    Скинути фільтри
+                  </button>
+                }
+              </div>
+            } @else {
+              <div class="table-wrapper">
               <table
                 mat-table
                 [dataSource]="byPlacement()"
@@ -141,13 +173,32 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
                 <tr mat-header-row *matHeaderRowDef="placementColumns"></tr>
                 <tr mat-row *matRowDef="let row; columns: placementColumns"></tr>
               </table>
-            </div>
+              </div>
+            }
           </div>
         </mat-tab>
 
         <mat-tab label="За кількістю змагань">
           <div class="tab-wrap">
-            <div class="table-wrapper">
+            @if (byCompetitions().length === 0) {
+              <div class="empty-state">
+                <mat-icon aria-hidden="true">leaderboard</mat-icon>
+                <span>
+                  {{
+                    hasActiveFilters()
+                      ? 'За вибраними фільтрами немає записів рейтингу.'
+                      : 'Даних для рейтингу за кількістю змагань ще немає.'
+                  }}
+                </span>
+                @if (hasActiveFilters()) {
+                  <button mat-stroked-button type="button" (click)="resetFilters()">
+                    <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+                    Скинути фільтри
+                  </button>
+                }
+              </div>
+            } @else {
+              <div class="table-wrapper">
               <table
                 mat-table
                 [dataSource]="byCompetitions()"
@@ -198,7 +249,8 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
                 <tr mat-header-row *matHeaderRowDef="competitionColumns"></tr>
                 <tr mat-row *matRowDef="let row; columns: competitionColumns"></tr>
               </table>
-            </div>
+              </div>
+            }
           </div>
         </mat-tab>
       </mat-tab-group>
@@ -226,6 +278,15 @@ export class RatingsComponent {
 
   private readonly filters = toSignal(this.filtersForm.valueChanges, {
     initialValue: this.filtersForm.getRawValue(),
+  });
+
+  protected readonly hasActiveFilters = computed(() => {
+    const f = this.filters();
+    return (
+      (f.coachId ?? 'all') !== 'all' ||
+      (f.beltGroup ?? 'all') !== 'all' ||
+      (f.season ?? this.store.selectedSeason()) !== this.store.selectedSeason()
+    );
   });
 
   protected readonly placementColumns: readonly string[] = [
@@ -286,6 +347,14 @@ export class RatingsComponent {
     effect(() => {
       const globalSeason = this.store.selectedSeason();
       this.filtersForm.controls.season.setValue(globalSeason);
+    });
+  }
+
+  protected resetFilters(): void {
+    this.filtersForm.reset({
+      season: this.store.selectedSeason(),
+      coachId: 'all',
+      beltGroup: 'all',
     });
   }
 }

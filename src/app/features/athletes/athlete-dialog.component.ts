@@ -57,6 +57,8 @@ export interface AthleteDialogData {
           <input matInput formControlName="fullName" placeholder="Наприклад: Артем Мельник" />
           @if (form.controls.fullName.hasError('required')) {
             <mat-error>Вкажіть ПІБ спортсмена</mat-error>
+          } @else if (form.controls.fullName.hasError('minlength')) {
+            <mat-error>Щонайменше 2 символи</mat-error>
           }
         </mat-form-field>
 

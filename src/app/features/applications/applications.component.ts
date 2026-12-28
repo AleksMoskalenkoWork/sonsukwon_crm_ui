@@ -16,6 +16,10 @@ import { AuthService } from '../../core/services/auth.service';
 import { ApplicationPayload, CrmStoreService } from '../../core/services/crm-store.service';
 import { getApplicationStatusLabel, getDisciplineLabel } from '../../core/utils/scoring.util';
 import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badge.component';
+import {
+  ConfirmDialogComponent,
+  ConfirmDialogData,
+} from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { ApplicationDialogComponent, ApplicationDialogData } from './application-dialog.component';
 
@@ -68,13 +72,42 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
             <mat-option value="rejected">Відхилено</mat-option>
           </mat-select>
         </mat-form-field>
+
+        @if (hasActiveFilters()) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="filter-reset-btn"
+            (click)="resetFilters()"
+          >
+            <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+            Скинути фільтри
+          </button>
+        }
       </form>
 
       <section class="surface-card">
         @if (filteredApplications().length === 0) {
           <div class="empty-state">
             <mat-icon aria-hidden="true">assignment</mat-icon>
-            <span>За обраними фільтрами заявок немає.</span>
+            <span>
+              {{
+                hasActiveFilters()
+                  ? 'За обраними фільтрами заявок немає.'
+                  : 'Заявок на турніри ще не подано.'
+              }}
+            </span>
+            @if (hasActiveFilters()) {
+              <button mat-stroked-button type="button" (click)="resetFilters()">
+                <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+                Скинути фільтри
+              </button>
+            } @else if (auth.canSubmitApplications()) {
+              <button mat-flat-button type="button" (click)="openCreateDialog()">
+                <mat-icon aria-hidden="true">add</mat-icon>
+                Подати заявку
+              </button>
+            }
           </div>
         } @else {
           <div class="table-wrapper">
@@ -207,6 +240,11 @@ export class ApplicationsComponent {
     initialValue: this.filtersForm.getRawValue(),
   });
 
+  protected readonly hasActiveFilters = computed(() => {
+    const f = this.filters();
+    return (f.competitionId ?? 'all') !== 'all' || (f.status ?? 'all') !== 'all';
+  });
+
   protected readonly filteredApplications = computed(() => {
     const f = this.filters();
     const activeCompFilter = f.competitionId ?? 'all';
@@ -274,10 +312,30 @@ export class ApplicationsComponent {
     );
   }
 
+  protected resetFilters(): void {
+    this.filtersForm.reset({ competitionId: 'all', status: 'all' });
+  }
+
   protected withdraw(application: TournamentApplication): void {
-    const res = this.store.withdrawApplication(application.id);
-    this.snackBar.open(res.ok ? 'Заявку відкликано.' : (res.error ?? 'Помилка.'), 'OK', {
-      duration: 2800,
+    const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
+      ConfirmDialogComponent,
+      {
+        data: {
+          title: 'Відкликати заявку?',
+          message: `Відкликати заявку спортсмена «${this.athleteName(application.athleteId)}» на турнір «${this.competitionName(application.competitionId)}»?`,
+          confirmLabel: 'Відкликати',
+          destructive: true,
+        },
+      },
+    );
+    ref.afterClosed().subscribe((confirmed) => {
+      if (!confirmed) {
+        return;
+      }
+      const res = this.store.withdrawApplication(application.id);
+      this.snackBar.open(res.ok ? 'Заявку відкликано.' : (res.error ?? 'Помилка.'), 'OK', {
+        duration: 2800,
+      });
     });
   }
 }

@@ -4,6 +4,23 @@ import { CanActivateFn, Router } from '@angular/router';
 import { CrmModuleId } from '../models/rbac.model';
 import { AuthService } from '../services/auth.service';
 
+const VALID_MODULE_IDS: ReadonlySet<string> = new Set<CrmModuleId>([
+  'dashboard',
+  'athletes',
+  'groups',
+  'coaches',
+  'competitions',
+  'applications',
+  'attestations',
+  'ratings',
+  'season_best',
+  'management',
+]);
+
+export function isCrmModuleId(value: unknown): value is CrmModuleId {
+  return typeof value === 'string' && VALID_MODULE_IDS.has(value);
+}
+
 export const authGuard: CanActivateFn = async (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
@@ -33,7 +50,8 @@ export const moduleAccessGuard: CanActivateFn = async (route) => {
   if (!auth.isAuthenticated()) {
     return router.createUrlTree(['/login']);
   }
-  const requiredModule = route.data['module'] as CrmModuleId | undefined;
+  const rawModule: unknown = route.data['module'];
+  const requiredModule = isCrmModuleId(rawModule) ? rawModule : undefined;
   if (!requiredModule || auth.canAccessModule(requiredModule)) {
     return true;
   }

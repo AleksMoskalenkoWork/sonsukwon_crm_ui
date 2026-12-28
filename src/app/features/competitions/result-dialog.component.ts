@@ -72,6 +72,9 @@ const placementCapacityValidator: ValidatorFn = (
               <mat-option [value]="athlete.id">{{ athlete.fullName }}</mat-option>
             }
           </mat-select>
+          @if (form.controls.athleteId.hasError('required')) {
+            <mat-error>Оберіть спортсмена</mat-error>
+          }
         </mat-form-field>
 
         <div class="form-row-2">
@@ -87,6 +90,9 @@ const placementCapacityValidator: ValidatorFn = (
           <mat-form-field appearance="outline">
             <mat-label>Категорія</mat-label>
             <input matInput formControlName="categoryLabel" placeholder="Юніори -57 кг" />
+            @if (form.controls.categoryLabel.hasError('required')) {
+              <mat-error>Вкажіть категорію</mat-error>
+            }
           </mat-form-field>
         </div>
 
@@ -105,6 +111,9 @@ const placementCapacityValidator: ValidatorFn = (
             <mat-label>Спортсменів у категорії</mat-label>
             <input matInput type="number" min="1" formControlName="categoryAthletesCount" />
             <mat-hint>Якщо 1 місце та 1 спортсмен → 1,5 б.</mat-hint>
+            @if (form.controls.categoryAthletesCount.hasError('required') || form.controls.categoryAthletesCount.hasError('min')) {
+              <mat-error>Щонайменше 1 спортсмен</mat-error>
+            }
           </mat-form-field>
         </div>
 

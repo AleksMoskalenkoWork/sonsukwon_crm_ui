@@ -46,6 +46,9 @@ export interface ApplicationDialogData {
               <mat-option [value]="comp.id">{{ comp.name }} ({{ comp.startDate }})</mat-option>
             }
           </mat-select>
+          @if (form.controls.competitionId.hasError('required')) {
+            <mat-error>Оберіть турнір</mat-error>
+          }
         </mat-form-field>
 
         <mat-form-field appearance="outline" class="full-width">
@@ -60,6 +63,9 @@ export interface ApplicationDialogData {
           @if (eligibleAthletes().length === 0) {
             <mat-hint>Немає активних спортсменів для подачі заявки</mat-hint>
           }
+          @if (form.controls.athleteId.hasError('required')) {
+            <mat-error>Оберіть спортсмена</mat-error>
+          }
         </mat-form-field>
 
         <div class="form-row-2">
@@ -70,11 +76,17 @@ export interface ApplicationDialogData {
                 <mat-option [value]="item.value">{{ item.label }}</mat-option>
               }
             </mat-select>
+            @if (form.controls.disciplines.hasError('required')) {
+              <mat-error>Оберіть хоча б одну дисципліну</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
             <mat-label>Заявлена вага (кг)</mat-label>
             <input matInput type="number" step="0.5" formControlName="weightKg" />
+            @if (form.controls.weightKg.invalid) {
+              <mat-error>Вкажіть вагу від 10 до 180 кг</mat-error>
+            }
           </mat-form-field>
         </div>
 

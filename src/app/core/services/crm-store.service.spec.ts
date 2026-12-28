@@ -50,6 +50,13 @@ describe('CrmStoreService (clean production state)', () => {
       canManageCoaches: () => isHeadAdminSig(),
       canManageCompetitions: () => isHeadAdminSig(),
       canManageCompetitionResults: () => isHeadAdminSig(),
+      canSubmitApplicationFor: () => isHeadAdminSig(),
+      canApproveApplications: () => isHeadAdminSig(),
+      canWithdrawApplication: () => isHeadAdminSig(),
+      canManageAttestationSessions: () => isHeadAdminSig(),
+      canAddAttestationCandidateFor: () => isHeadAdminSig(),
+      canEvaluateAttestation: () => isHeadAdminSig(),
+      canApproveSeasonRating: () => isHeadAdminSig(),
       canManageGroups: () => isHeadAdminSig(),
       canManageAccess: () => isHeadAdminSig(),
     };
@@ -118,5 +125,197 @@ describe('CrmStoreService (clean production state)', () => {
       notes: '',
     });
     expect(res.ok).toBe(false);
+  });
+
+  it('rejects athlete with out-of-range weight or too-short name', () => {
+    const base = {
+      fullName: 'Валідне Імʼя',
+      birthDate: '2014-01-01',
+      weightKg: 40,
+      beltRank: '8_gup' as const,
+      coachId: 'coach-1',
+      active: true,
+      phone: '',
+      notes: '',
+    };
+    expect(store.addAthlete({ ...base, weightKg: 9 }).ok).toBe(false);
+    expect(store.addAthlete({ ...base, weightKg: 181 }).ok).toBe(false);
+    expect(store.addAthlete({ ...base, fullName: 'А' }).ok).toBe(false);
+    expect(store.athletes()).toEqual([]);
+  });
+
+  it('rejects competition with invalid date ordering', () => {
+    const base = {
+      name: 'Чемпіонат',
+      season: '2026–2027',
+      level: 'regional' as const,
+      startDate: '2027-03-10',
+      endDate: '2027-03-11',
+      registrationDeadline: '2027-03-01',
+      status: 'upcoming' as const,
+      location: 'Київ',
+      description: '',
+    };
+    expect(store.addCompetition({ ...base, endDate: '2027-03-09' }).ok).toBe(false);
+    expect(store.addCompetition({ ...base, registrationDeadline: '2027-03-12' }).ok).toBe(false);
+    expect(store.addCompetition(base).ok).toBe(true);
+    expect(store.competitions().length).toBe(1);
+  });
+
+  it('rejects tournament results where placement exceeds category size', () => {
+    store.addAthlete({
+      fullName: 'Боєць Тест',
+      birthDate: '2012-01-01',
+      weightKg: 45,
+      beltRank: '5_gup',
+      coachId: 'coach-1',
+      active: true,
+      phone: '',
+      notes: '',
+    });
+    store.addCompetition({
+      name: 'Турнір',
+      season: '2026–2027',
+      level: 'club',
+      startDate: '2027-04-01',
+      endDate: '2027-04-01',
+      registrationDeadline: '2027-03-25',
+      status: 'completed',
+      location: 'Київ',
+      description: '',
+    });
+    const athleteId = store.athletes()[0]!.id;
+    const competitionId = store.competitions()[0]!.id;
+
+    expect(
+      store.addResult({
+        competitionId,
+        athleteId,
+        discipline: 'sparring',
+        placement: 2,
+        categoryAthletesCount: 1,
+        categoryLabel: 'Юнаки -45',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      store.addResult({
+        competitionId,
+        athleteId,
+        discipline: 'sparring',
+        placement: 3,
+        categoryAthletesCount: 2,
+        categoryLabel: 'Юнаки -45',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      store.addResult({
+        competitionId,
+        athleteId,
+        discipline: 'sparring',
+        placement: 3,
+        categoryAthletesCount: 3,
+        categoryLabel: 'Юнаки -45',
+      }).ok,
+    ).toBe(true);
+  });
+
+  it('blocks duplicate active applications and inactive athletes', () => {
+    store.addAthlete({
+      fullName: 'Активний Боєць',
+      birthDate: '2012-02-02',
+      weightKg: 50,
+      beltRank: '4_gup',
+      coachId: 'coach-1',
+      active: true,
+      phone: '',
+      notes: '',
+    });
+    store.addAthlete({
+      fullName: 'Неактивний Боєць',
+      birthDate: '2012-02-02',
+      weightKg: 50,
+      beltRank: '4_gup',
+      coachId: 'coach-1',
+      active: false,
+      phone: '',
+      notes: '',
+    });
+    store.addCompetition({
+      name: 'Відкритий Кубок',
+      season: '2026–2027',
+      level: 'regional',
+      startDate: '2027-05-01',
+      endDate: '2027-05-02',
+      registrationDeadline: '2027-04-20',
+      status: 'registration_open',
+      location: 'Львів',
+      description: '',
+    });
+    const activeId = store.athletes().find((a) => a.active)!.id;
+    const inactiveId = store.athletes().find((a) => !a.active)!.id;
+    const competitionId = store.competitions()[0]!.id;
+
+    expect(
+      store.submitApplication({
+        competitionId,
+        athleteId: inactiveId,
+        disciplines: ['sparring'],
+        weightKg: 50,
+        comment: '',
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      store.submitApplication({
+        competitionId,
+        athleteId: activeId,
+        disciplines: ['sparring'],
+        weightKg: 50,
+        comment: '',
+      }).ok,
+    ).toBe(true);
+
+    expect(
+      store.submitApplication({
+        competitionId,
+        athleteId: activeId,
+        disciplines: ['tul'],
+        weightKg: 50,
+        comment: '',
+      }).ok,
+    ).toBe(false);
+  });
+
+  it('automatically promotes athlete belt when attestation outcome is passed', () => {
+    store.addAthlete({
+      fullName: 'Кандидат Атестації',
+      birthDate: '2013-03-03',
+      weightKg: 38,
+      beltRank: '10_gup',
+      coachId: 'coach-1',
+      active: true,
+      phone: '',
+      notes: '',
+    });
+    const athleteId = store.athletes()[0]!.id;
+
+    expect(
+      store.addAttestationSession({
+        title: 'Весняна атестація',
+        date: '2027-03-20',
+        location: 'Зал Центр',
+        examiner: 'Сергій Герасименко',
+        status: 'scheduled',
+      }).ok,
+    ).toBe(true);
+    const sessionId = store.attestationSessions()[0]!.id;
+
+    expect(store.addAttestationCandidate(sessionId, athleteId, '').ok).toBe(true);
+    const candidateId = store.attestationCandidates()[0]!.id;
+
+    expect(store.setAttestationOutcome(candidateId, 'passed').ok).toBe(true);
+    expect(store.getAthleteById(athleteId)?.beltRank).toBe('9_gup');
   });
 });

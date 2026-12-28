@@ -39,7 +39,7 @@
       </mat-nav-list>
 
       <div class="sidenav-footer">
-        <div class="role-summary">
+        <section class="role-summary" aria-label="Поточний користувач">
           <mat-icon aria-hidden="true">
             {{ auth.isHeadAdmin() ? 'admin_panel_settings' : 'badge' }}
           </mat-icon>
@@ -56,7 +56,7 @@
           >
             <mat-icon aria-hidden="true">edit</mat-icon>
           </button>
-        </div>
+        </section>
       </div>
     </mat-sidenav>
 
@@ -113,9 +113,9 @@
           <mat-icon aria-hidden="true">expand_more</mat-icon>
         </button>
         <mat-menu #userMenu="matMenu">
-          <div class="user-menu-header" style="padding: 8px 16px; min-width: 220px;">
-            <div style="font-weight: 600;">{{ user.name }}</div>
-            <div style="font-size: 0.8rem; opacity: 0.7;">
+          <div class="user-menu-header">
+            <div class="user-menu-name">{{ user.name }}</div>
+            <div class="user-menu-title">
               {{ auth.isHeadAdmin() ? user.title : user.roleModelName }}
             </div>
           </div>

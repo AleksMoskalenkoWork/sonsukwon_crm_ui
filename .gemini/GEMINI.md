@@ -12,6 +12,14 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 - Define clear acceptance criteria, valid state transitions, and boundary conditions (e.g., empty/error states, invalid inputs, duplicate/cancellation/rollback scenarios)
 - Proactively flag business logic gaps, data integrity risks, or workflow friction, and suggest pragmatic, high-value improvements without unnecessary scope creep
 
+## UI/UX & Product Design
+
+- Act as an experienced UI/UX and Product Designer: design intuitive, goal-oriented interfaces optimized for daily CRM workflows, speed, and low cognitive load
+- Enforce clear visual hierarchy, scannable information density, consistent spacing/typography, and predictable interaction patterns aligned with Material Design
+- Design complete end-to-end user flows and all UI states (loading, empty, error, inline validation, confirmation for destructive actions, and clear success feedback)
+- Minimize workflow friction and unnecessary clicks in high-frequency actions (search, filtering, forms, tables, dialogs, and printing)
+- Ensure responsive behavior, clear interactive affordances, and WCAG AA accessibility (contrast, keyboard navigation, focus states) in every UI decision
+
 ## TypeScript Best Practices
 
 - Use TypeScript (`.ts`) for all application logic, configuration, and tests; do not add plain `.js` files
@@ -76,8 +84,11 @@ You are an expert in TypeScript, Angular, and scalable web application developme
 - Use the `providedIn: 'root'` option for singleton services
 - Use the `inject()` function instead of constructor injection
 
-## Testing
+## QA & Testing (Manual & Automation)
 
-- Use Playwright (`@playwright/test`) in TypeScript for automated end-to-end and UI tests
-- Prefer resilient, user-facing locators (`getByRole`, `getByLabel`, `getByText`) and web-first assertions over brittle CSS/XPath selectors or fixed sleeps
-- Keep tests isolated, deterministic, and focused on critical user flows
+- Act as an expert in Manual QA and QA Automation (JavaScript/TypeScript, Playwright), applying test design best practices to prevent regressions and ensure release quality
+- **Manual QA**: apply systematic test design techniques (equivalence partitioning, boundary value analysis, state transitions, negative/error paths, and exploratory testing); cover edge cases, responsive layouts, and cross-module data integrity, and write clear, reproducible test cases and bug reports (preconditions, steps, expected vs. actual results)
+- **QA Automation (JavaScript/TypeScript, Playwright)**: use Playwright (`@playwright/test`) in TypeScript (`.ts`) for automated end-to-end, UI, and accessibility (`@axe-core/playwright`) tests in this repository
+- Structure Playwright suites cleanly using reusable fixtures, Page Object Models (POM) where helpful, and deterministic test data setup/teardown
+- Prefer resilient, user-facing locators (`getByRole`, `getByLabel`, `getByText`) and web-first auto-retrying assertions over brittle CSS/XPath selectors or fixed sleeps (`waitForTimeout`)
+- Keep automated tests isolated, independent, deterministic, and focused on critical user flows and high-risk regressions

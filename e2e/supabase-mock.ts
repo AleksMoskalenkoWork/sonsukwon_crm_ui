@@ -70,13 +70,30 @@ function buildMockProfile() {
   };
 }
 
+export interface SupabaseMockOptions {
+  readonly failCoachesLoadOnce?: boolean;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value)) {
+      out[key] = val;
+    }
+    return out;
+  }
+  return {};
+}
+
 export async function setupSupabaseMock(
   page: Page,
   initialCoaches: readonly MockCoachRow[] = [],
+  options: SupabaseMockOptions = {},
 ): Promise<void> {
   let coaches: MockCoachRow[] = initialCoaches.map((c) => ({ ...c }));
   let seq = coaches.length;
   let profile = buildMockProfile();
+  let remainingCoachLoadFailures = options.failCoachesLoadOnce ? 1 : 0;
 
   await page.route(`${SUPABASE_ORIGIN}/**`, async (route) => {
     const request = route.request();
@@ -201,6 +218,15 @@ export async function setupSupabaseMock(
       const targetId = idFilter?.startsWith('eq.') ? idFilter.slice(3) : null;
 
       if (method === 'GET') {
+        if (remainingCoachLoadFailures > 0) {
+          remainingCoachLoadFailures -= 1;
+          await route.fulfill({
+            status: 500,
+            headers: jsonHeaders,
+            body: JSON.stringify({ message: 'Помилка підключення до бази даних' }),
+          });
+          return;
+        }
         const sorted = [...coaches].sort((a, b) => a.full_name.localeCompare(b.full_name, 'uk'));
         const payload = wantsObject
           ? (targetId ? sorted.find((c) => c.id === targetId) ?? null : sorted[0] ?? null)
@@ -214,17 +240,17 @@ export async function setupSupabaseMock(
       }
 
       if (method === 'POST') {
-        const raw = (request.postDataJSON() ?? {}) as Partial<MockCoachRow>;
+        const raw = asRecord(request.postDataJSON());
         const created: MockCoachRow = {
           id: `coach-e2e-${++seq}`,
-          full_name: String(raw.full_name ?? ''),
-          belt_rank: String(raw.belt_rank ?? '1_dan'),
-          experience_years: Number(raw.experience_years ?? 0),
-          specialization: String(raw.specialization ?? ''),
-          bio: String(raw.bio ?? ''),
-          phone: String(raw.phone ?? ''),
-          gym_location: String(raw.gym_location ?? ''),
-          active: raw.active !== false,
+          full_name: String(raw['full_name'] ?? ''),
+          belt_rank: String(raw['belt_rank'] ?? '1_dan'),
+          experience_years: Number(raw['experience_years'] ?? 0),
+          specialization: String(raw['specialization'] ?? ''),
+          bio: String(raw['bio'] ?? ''),
+          phone: String(raw['phone'] ?? ''),
+          gym_location: String(raw['gym_location'] ?? ''),
+          active: raw['active'] !== false,
         };
         coaches = [...coaches, created];
         await route.fulfill({
@@ -236,7 +262,7 @@ export async function setupSupabaseMock(
       }
 
       if (method === 'PATCH' && targetId) {
-        const raw = (request.postDataJSON() ?? {}) as Partial<MockCoachRow>;
+        const raw = asRecord(request.postDataJSON());
         const existing = coaches.find((c) => c.id === targetId);
         if (!existing) {
           await route.fulfill({
@@ -247,9 +273,24 @@ export async function setupSupabaseMock(
           return;
         }
         const updated: MockCoachRow = {
-          ...existing,
-          ...raw,
           id: existing.id,
+          full_name: raw['full_name'] !== undefined ? String(raw['full_name']) : existing.full_name,
+          belt_rank: raw['belt_rank'] !== undefined ? String(raw['belt_rank']) : existing.belt_rank,
+          experience_years:
+            raw['experience_years'] !== undefined
+              ? Number(raw['experience_years'])
+              : existing.experience_years,
+          specialization:
+            raw['specialization'] !== undefined
+              ? String(raw['specialization'])
+              : existing.specialization,
+          bio: raw['bio'] !== undefined ? String(raw['bio']) : existing.bio,
+          phone: raw['phone'] !== undefined ? String(raw['phone']) : existing.phone,
+          gym_location:
+            raw['gym_location'] !== undefined
+              ? String(raw['gym_location'])
+              : existing.gym_location,
+          active: raw['active'] !== undefined ? Boolean(raw['active']) : existing.active,
         };
         coaches = coaches.map((c) => (c.id === targetId ? updated : c));
         await route.fulfill({

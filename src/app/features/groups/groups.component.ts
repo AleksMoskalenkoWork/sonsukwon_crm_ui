@@ -90,6 +90,17 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
                   (input)="onSearchInput($event)"
                   placeholder="Введіть назву групи..."
                 />
+                @if (searchTerm().length > 0) {
+                  <button
+                    mat-icon-button
+                    matSuffix
+                    type="button"
+                    aria-label="Очистити пошук"
+                    (click)="searchTerm.set('')"
+                  >
+                    <mat-icon aria-hidden="true">close</mat-icon>
+                  </button>
+                }
               </mat-form-field>
 
               @if (!auth.hasOwnGroupsScopeOnly()) {
@@ -128,12 +139,35 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
                   Тільки мої групи
                 </mat-slide-toggle>
               }
+
+              @if (hasActiveFilters()) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  class="filter-reset-btn"
+                  (click)="resetFilters()"
+                >
+                  <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+                  Скинути фільтри
+                </button>
+              }
             </div>
 
             @if (filteredGroups().length === 0) {
               <div class="empty-state">
                 <mat-icon aria-hidden="true">group_work</mat-icon>
                 <span>За вибраними фільтрами груп не знайдено.</span>
+                @if (hasActiveFilters()) {
+                  <button mat-stroked-button type="button" (click)="resetFilters()">
+                    <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+                    Скинути фільтри
+                  </button>
+                } @else if (auth.canManageGroups()) {
+                  <button mat-flat-button type="button" (click)="openCreateDialog()">
+                    <mat-icon aria-hidden="true">add</mat-icon>
+                    Нова група
+                  </button>
+                }
               </div>
             } @else {
               <div class="groups-grid">
@@ -366,6 +400,14 @@ export class GroupsComponent {
   protected readonly statusFilter = signal<'active' | 'archived' | 'all'>('active');
   protected readonly onlyMine = signal(false);
 
+  protected readonly hasActiveFilters = computed(
+    () =>
+      this.searchTerm().trim().length > 0 ||
+      this.coachFilter() !== 'all' ||
+      this.statusFilter() !== 'active' ||
+      this.onlyMine(),
+  );
+
   protected readonly accessNoticeText = computed(() => {
     const parts: string[] = [];
     parts.push(
@@ -483,6 +525,13 @@ export class GroupsComponent {
     if (target instanceof HTMLInputElement) {
       this.searchTerm.set(target.value);
     }
+  }
+
+  protected resetFilters(): void {
+    this.searchTerm.set('');
+    this.coachFilter.set('all');
+    this.statusFilter.set('active');
+    this.onlyMine.set(false);
   }
 
   protected coachNames(group: TrainingGroup): string {

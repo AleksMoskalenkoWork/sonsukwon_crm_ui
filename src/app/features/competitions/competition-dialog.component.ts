@@ -62,12 +62,20 @@ const competitionDatesValidator: ValidatorFn = (
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Назва турніру</mat-label>
           <input matInput formControlName="name" />
+          @if (form.controls.name.hasError('required')) {
+            <mat-error>Вкажіть назву турніру</mat-error>
+          } @else if (form.controls.name.hasError('minlength')) {
+            <mat-error>Щонайменше 2 символи</mat-error>
+          }
         </mat-form-field>
 
         <div class="form-row-2">
           <mat-form-field appearance="outline">
             <mat-label>Сезон</mat-label>
             <input matInput formControlName="season" placeholder="2026–2027" />
+            @if (form.controls.season.hasError('required')) {
+              <mat-error>Вкажіть сезон</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
@@ -85,11 +93,17 @@ const competitionDatesValidator: ValidatorFn = (
           <mat-form-field appearance="outline">
             <mat-label>Дата початку</mat-label>
             <input matInput type="date" formControlName="startDate" />
+            @if (form.controls.startDate.hasError('required')) {
+              <mat-error>Оберіть дату початку</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
             <mat-label>Дата завершення</mat-label>
             <input matInput type="date" formControlName="endDate" />
+            @if (form.controls.endDate.hasError('required')) {
+              <mat-error>Оберіть дату завершення</mat-error>
+            }
           </mat-form-field>
         </div>
 
@@ -97,6 +111,9 @@ const competitionDatesValidator: ValidatorFn = (
           <mat-form-field appearance="outline">
             <mat-label>Дедлайн заявок</mat-label>
             <input matInput type="date" formControlName="registrationDeadline" />
+            @if (form.controls.registrationDeadline.hasError('required')) {
+              <mat-error>Оберіть дедлайн заявок</mat-error>
+            }
           </mat-form-field>
 
           <mat-form-field appearance="outline">
@@ -125,6 +142,9 @@ const competitionDatesValidator: ValidatorFn = (
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Місце проведення</mat-label>
           <input matInput formControlName="location" />
+          @if (form.controls.location.hasError('required')) {
+            <mat-error>Вкажіть місце проведення</mat-error>
+          }
         </mat-form-field>
 
         <mat-form-field appearance="outline" class="full-width">

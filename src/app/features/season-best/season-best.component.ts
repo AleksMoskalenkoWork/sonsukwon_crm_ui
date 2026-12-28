@@ -178,69 +178,76 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
               </div>
             }
 
-            <div class="table-wrapper">
-              <table
-                mat-table
-                [dataSource]="allSeasonCandidates()"
-                class="data-table"
-                aria-label="Підтвердження участі в рейтингу сезону"
-              >
-                <ng-container matColumnDef="athlete">
-                  <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
-                  <td mat-cell *matCellDef="let row">
-                    <div class="cell-primary">{{ row.athlete.fullName }}</div>
-                    <div class="cell-secondary">{{ row.coachName }}</div>
-                  </td>
-                </ng-container>
+            @if (allSeasonCandidates().length === 0) {
+              <div class="empty-state">
+                <mat-icon aria-hidden="true">person_search</mat-icon>
+                <span>Немає активних спортсменів для допуску до рейтингу сезону.</span>
+              </div>
+            } @else {
+              <div class="table-wrapper">
+                <table
+                  mat-table
+                  [dataSource]="allSeasonCandidates()"
+                  class="data-table"
+                  aria-label="Підтвердження участі в рейтингу сезону"
+                >
+                  <ng-container matColumnDef="athlete">
+                    <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
+                    <td mat-cell *matCellDef="let row">
+                      <div class="cell-primary">{{ row.athlete.fullName }}</div>
+                      <div class="cell-secondary">{{ row.coachName }}</div>
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="belt">
-                  <th mat-header-cell *matHeaderCellDef>Пояс</th>
-                  <td mat-cell *matCellDef="let row">
-                    <app-belt-badge [rank]="row.athlete.beltRank" [compact]="true" />
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="belt">
+                    <th mat-header-cell *matHeaderCellDef>Пояс</th>
+                    <td mat-cell *matCellDef="let row">
+                      <app-belt-badge [rank]="row.athlete.beltRank" [compact]="true" />
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="competitions">
-                  <th mat-header-cell *matHeaderCellDef>Змагань / виступів</th>
-                  <td mat-cell *matCellDef="let row">
-                    {{ row.competitionsCount }} / {{ row.entriesCount }}
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="competitions">
+                    <th mat-header-cell *matHeaderCellDef>Змагань / виступів</th>
+                    <td mat-cell *matCellDef="let row">
+                      {{ row.competitionsCount }} / {{ row.entriesCount }}
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="points">
-                  <th mat-header-cell *matHeaderCellDef>Поточні бали</th>
-                  <td mat-cell *matCellDef="let row">
-                    <span class="points-pill">{{ formatPoints(row.totalPoints) }} б.</span>
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="points">
+                    <th mat-header-cell *matHeaderCellDef>Поточні бали</th>
+                    <td mat-cell *matCellDef="let row">
+                      <span class="points-pill">{{ formatPoints(row.totalPoints) }} б.</span>
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="approved">
-                  <th mat-header-cell *matHeaderCellDef>Допуск до рейтингу сезону</th>
-                  <td mat-cell *matCellDef="let row">
-                    @if (auth.canApproveSeasonRating()) {
-                      <mat-slide-toggle
-                        [checked]="row.isApprovedForSeason"
-                        [attr.aria-label]="'Допуск до рейтингу сезону: ' + row.athlete.fullName"
-                        (change)="toggleApproval(row.athlete.id, row.athlete.fullName, $event.checked)"
-                      >
-                        {{ row.isApprovedForSeason ? 'Підтверджено' : 'Не підтверджено' }}
-                      </mat-slide-toggle>
-                    } @else {
-                      <span
-                        class="status-badge"
-                        [class.status-approved]="row.isApprovedForSeason"
-                        [class.status-pending]="!row.isApprovedForSeason"
-                      >
-                        {{ row.isApprovedForSeason ? 'Підтверджено' : 'Очікує адміна' }}
-                      </span>
-                    }
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="approved">
+                    <th mat-header-cell *matHeaderCellDef>Допуск до рейтингу сезону</th>
+                    <td mat-cell *matCellDef="let row">
+                      @if (auth.canApproveSeasonRating()) {
+                        <mat-slide-toggle
+                          [checked]="row.isApprovedForSeason"
+                          [attr.aria-label]="'Допуск до рейтингу сезону: ' + row.athlete.fullName"
+                          (change)="toggleApproval(row.athlete.id, row.athlete.fullName, $event.checked)"
+                        >
+                          {{ row.isApprovedForSeason ? 'Підтверджено' : 'Не підтверджено' }}
+                        </mat-slide-toggle>
+                      } @else {
+                        <span
+                          class="status-badge"
+                          [class.status-approved]="row.isApprovedForSeason"
+                          [class.status-pending]="!row.isApprovedForSeason"
+                        >
+                          {{ row.isApprovedForSeason ? 'Підтверджено' : 'Очікує адміна' }}
+                        </span>
+                      }
+                    </td>
+                  </ng-container>
 
-                <tr mat-header-row *matHeaderRowDef="approvalColumns"></tr>
-                <tr mat-row *matRowDef="let row; columns: approvalColumns"></tr>
-              </table>
-            </div>
+                  <tr mat-header-row *matHeaderRowDef="approvalColumns"></tr>
+                  <tr mat-row *matRowDef="let row; columns: approvalColumns"></tr>
+                </table>
+              </div>
+            }
           </div>
         </mat-tab>
       </mat-tab-group>

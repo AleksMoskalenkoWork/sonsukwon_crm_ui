@@ -1,34 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, Page, test } from '@playwright/test';
-
-import { loginAsHeadAdmin, MockCoachRow, setupSupabaseMock } from './supabase-mock';
-
-const SAMPLE_COACH: MockCoachRow = {
-  id: 'coach-a11y-1',
-  full_name: 'Дмитро Коваленко',
-  belt_rank: '4_dan',
-  experience_years: 12,
-  specialization: 'Спаринг',
-  bio: 'Інструктор ITF IV Дан.',
-  phone: '+380671110001',
-  gym_location: 'Зал Центр',
-  active: true,
-};
-
-async function assertNoAxeViolations(page: Page, contextLabel: string): Promise<void> {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    .analyze();
-
-  const summary = results.violations.map((v) => ({
-    id: v.id,
-    impact: v.impact,
-    help: v.help,
-    nodes: v.nodes.map((n) => n.target.join(' ')),
-  }));
-
-  expect(summary, `AXE violations on ${contextLabel}`).toEqual([]);
-}
+import { assertNoAxeViolations, expect, SAMPLE_COACH, test } from './fixtures/crm.fixture';
+import { setupSupabaseMock } from './supabase-mock';
 
 test.describe('WCAG AA Accessibility (AXE)', () => {
   test('login page has no AXE violations', async ({ page }) => {
@@ -38,22 +9,22 @@ test.describe('WCAG AA Accessibility (AXE)', () => {
     await assertNoAxeViolations(page, '/login');
   });
 
-  test('dashboard page has no AXE violations', async ({ page }) => {
-    await setupSupabaseMock(page, [SAMPLE_COACH]);
-    await loginAsHeadAdmin(page);
+  test('dashboard page has no AXE violations', async ({ page, loginHeadAdmin }) => {
+    await loginHeadAdmin([SAMPLE_COACH]);
     await expect(page.getByRole('heading', { name: /Огляд клубу/ })).toBeVisible();
     await assertNoAxeViolations(page, '/dashboard');
   });
 
-  test('coaches page (all 3 tabs) has no AXE violations', async ({ page }) => {
-    await setupSupabaseMock(page, [SAMPLE_COACH]);
-    await loginAsHeadAdmin(page);
-    await page
-      .getByRole('navigation', { name: 'Головна навігація' })
-      .getByRole('link', { name: 'Тренери' })
-      .click();
-    await expect(page.getByRole('heading', { name: 'Тренери клубу' })).toBeVisible();
-    await expect(page.getByRole('row', { name: /Дмитро Коваленко/ })).toBeVisible();
+  test('coaches page (all 3 tabs) has no AXE violations', async ({
+    page,
+    shell,
+    coachesPage,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin([SAMPLE_COACH]);
+    await shell.navigateTo('Тренери');
+    await expect(coachesPage.heading).toBeVisible();
+    await expect(coachesPage.row(/Дмитро Коваленко/)).toBeVisible();
     await assertNoAxeViolations(page, '/coaches (tab: Загальний перелік тренерів)');
 
     await page.getByRole('tab', { name: 'Профілі' }).click();
@@ -67,24 +38,25 @@ test.describe('WCAG AA Accessibility (AXE)', () => {
     await assertNoAxeViolations(page, '/coaches (tab: Рейтинг тренерів)');
   });
 
-  test('athletes page has no AXE violations', async ({ page }) => {
-    await setupSupabaseMock(page, [SAMPLE_COACH]);
-    await loginAsHeadAdmin(page);
-    await page
-      .getByRole('navigation', { name: 'Головна навігація' })
-      .getByRole('link', { name: 'Спортсмени' })
-      .click();
-    await expect(page.getByRole('heading', { name: 'База спортсменів' })).toBeVisible();
+  test('athletes page has no AXE violations', async ({
+    page,
+    shell,
+    athletesPage,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin([SAMPLE_COACH]);
+    await shell.navigateTo('Спортсмени');
+    await expect(athletesPage.heading).toBeVisible();
     await assertNoAxeViolations(page, '/athletes');
   });
 
-  test('groups page (all 3 tabs) has no AXE violations', async ({ page }) => {
-    await setupSupabaseMock(page, [SAMPLE_COACH]);
-    await loginAsHeadAdmin(page);
-    await page
-      .getByRole('navigation', { name: 'Головна навігація' })
-      .getByRole('link', { name: 'Групи' })
-      .click();
+  test('groups page (all 3 tabs) has no AXE violations', async ({
+    page,
+    shell,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin([SAMPLE_COACH]);
+    await shell.navigateTo('Групи');
     await expect(page.getByRole('heading', { name: 'Навчальні групи' })).toBeVisible();
     await assertNoAxeViolations(page, '/groups (tab: Групи та склад)');
 
@@ -96,13 +68,13 @@ test.describe('WCAG AA Accessibility (AXE)', () => {
     await assertNoAxeViolations(page, '/groups (tab: Загальний звіт)');
   });
 
-  test('management page (both tabs) has no AXE violations', async ({ page }) => {
-    await setupSupabaseMock(page);
-    await loginAsHeadAdmin(page);
-    await page
-      .getByRole('navigation', { name: 'Головна навігація' })
-      .getByRole('link', { name: 'Керування' })
-      .click();
+  test('management page (both tabs) has no AXE violations', async ({
+    page,
+    shell,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin();
+    await shell.navigateTo('Керування');
     await expect(page.getByRole('heading', { name: 'Керування доступом' })).toBeVisible();
     await assertNoAxeViolations(page, '/management (tab: Моделі керування)');
 
@@ -112,10 +84,10 @@ test.describe('WCAG AA Accessibility (AXE)', () => {
 
   test('competitions, applications, attestations, ratings, season-best have no AXE violations', async ({
     page,
+    shell,
+    loginHeadAdmin,
   }) => {
-    await setupSupabaseMock(page, [SAMPLE_COACH]);
-    await loginAsHeadAdmin(page);
-    const nav = page.getByRole('navigation', { name: 'Головна навігація' });
+    await loginHeadAdmin([SAMPLE_COACH]);
 
     const routes: readonly { readonly link: string | RegExp; readonly heading: string | RegExp }[] = [
       { link: 'Календар змагань', heading: 'Календар змагань' },
@@ -126,17 +98,65 @@ test.describe('WCAG AA Accessibility (AXE)', () => {
     ];
 
     for (const item of routes) {
-      await nav.getByRole('link', { name: item.link }).click();
+      await shell.navigateTo(item.link);
       await expect(page.getByRole('heading', { name: item.heading })).toBeVisible();
       await assertNoAxeViolations(page, String(item.heading));
     }
   });
 
-  test('profile dialog has no AXE violations', async ({ page }) => {
-    await setupSupabaseMock(page);
-    await loginAsHeadAdmin(page);
-    await page.getByRole('button', { name: 'Редагувати профіль' }).click();
+  test('profile, create coach, create athlete, and confirm delete dialogs have no AXE violations', async ({
+    page,
+    shell,
+    coachesPage,
+    athletesPage,
+    confirmDialog,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin([SAMPLE_COACH]);
+
+    // Profile dialog
+    await shell.openProfileFromSidenav();
     await expect(page.getByRole('heading', { name: 'Редагування профілю' })).toBeVisible();
     await assertNoAxeViolations(page, 'Profile dialog');
+    await page.getByRole('button', { name: 'Закрити' }).click();
+
+    // Create coach dialog
+    await shell.navigateTo('Тренери');
+    await coachesPage.openCreate();
+    await expect(page.getByRole('heading', { name: 'Новий тренер' })).toBeVisible();
+    await assertNoAxeViolations(page, 'Create coach dialog');
+    await page.getByRole('button', { name: 'Скасувати' }).click();
+
+    // Confirm delete dialog
+    await coachesPage.row(/Дмитро Коваленко/).getByRole('button', { name: 'Видалити тренера' }).click();
+    await confirmDialog.expectTitle('Видалити тренера?');
+    await assertNoAxeViolations(page, 'Confirm delete dialog');
+    await confirmDialog.cancel();
+
+    // Create athlete dialog
+    await shell.navigateTo('Спортсмени');
+    await athletesPage.openCreate();
+    await expect(page.getByRole('heading', { name: 'Новий спортсмен' })).toBeVisible();
+    await assertNoAxeViolations(page, 'Create athlete dialog');
+  });
+
+  test('mobile viewport login and dashboard with open drawer have no AXE violations', async ({
+    page,
+    shell,
+    loginHeadAdmin,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await setupSupabaseMock(page, [SAMPLE_COACH]);
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: 'Сонсуквон CRM' })).toBeVisible();
+    await assertNoAxeViolations(page, '/login (mobile 390x844)');
+
+    await loginHeadAdmin([SAMPLE_COACH]);
+    await expect(page.getByRole('heading', { name: /Огляд клубу/ })).toBeVisible();
+    await assertNoAxeViolations(page, '/dashboard (mobile 390x844)');
+
+    await shell.toggleSidenav();
+    await expect(shell.navigation).toBeVisible();
+    await assertNoAxeViolations(page, '/dashboard open drawer (mobile 390x844)');
   });
 });

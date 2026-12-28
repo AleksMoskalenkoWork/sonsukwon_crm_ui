@@ -91,12 +91,41 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
             <mat-option value="completed">Завершено</mat-option>
           </mat-select>
         </mat-form-field>
+
+        @if (hasActiveFilters()) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="filter-reset-btn"
+            (click)="resetFilters()"
+          >
+            <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+            Скинути фільтри
+          </button>
+        }
       </form>
 
       @if (filteredCompetitions().length === 0) {
         <div class="surface-card empty-state">
           <mat-icon aria-hidden="true">event_busy</mat-icon>
-          <span>Змагання за обраними фільтрами відсутні.</span>
+          <span>
+            {{
+              store.competitions().length === 0
+                ? 'Змагань ще не додано.'
+                : 'Змагання за обраними фільтрами відсутні.'
+            }}
+          </span>
+          @if (store.competitions().length === 0 && auth.canManageCompetitions()) {
+            <button mat-flat-button type="button" (click)="openCreateCompetition()">
+              <mat-icon aria-hidden="true">add</mat-icon>
+              Додати змагання
+            </button>
+          } @else if (hasActiveFilters()) {
+            <button mat-stroked-button type="button" (click)="resetFilters()">
+              <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+              Скинути фільтри
+            </button>
+          }
         </div>
       } @else {
         <mat-accordion multi class="comp-accordion">
@@ -315,6 +344,11 @@ export class CompetitionsComponent {
     initialValue: this.filtersForm.getRawValue(),
   });
 
+  protected readonly hasActiveFilters = computed(() => {
+    const f = this.filters();
+    return (f.season ?? ALL_SEASONS) !== ALL_SEASONS || (f.status ?? 'all') !== 'all';
+  });
+
   protected readonly levelLabel = getCompetitionLevelLabel;
   protected readonly statusLabel = getCompetitionStatusLabel;
   protected readonly disciplineLabel = getDisciplineLabel;
@@ -349,6 +383,10 @@ export class CompetitionsComponent {
       })
       .sort((a, b) => b.startDate.localeCompare(a.startDate));
   });
+
+  protected resetFilters(): void {
+    this.filtersForm.reset({ season: ALL_SEASONS, status: 'all' });
+  }
 
   protected resultsFor(competitionId: string): readonly CompetitionResult[] {
     return this.store.results().filter((res) => res.competitionId === competitionId);

@@ -20,6 +20,10 @@ import {
   getAttestationStatusLabel,
 } from '../../core/utils/scoring.util';
 import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badge.component';
+import {
+  ConfirmDialogComponent,
+  ConfirmDialogData,
+} from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import {
   AttestationCandidateDialogComponent,
@@ -63,6 +67,18 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
       }
 
       <div class="sessions-stack">
+        @if (sortedSessions().length === 0) {
+          <div class="surface-card empty-state">
+            <mat-icon aria-hidden="true">workspace_premium</mat-icon>
+            <span>Сесій атестації ще не створено.</span>
+            @if (auth.canManageAttestationSessions()) {
+              <button mat-flat-button type="button" (click)="openNewSession()">
+                <mat-icon aria-hidden="true">add</mat-icon>
+                Нова атестація
+              </button>
+            }
+          </div>
+        }
         @for (session of sortedSessions(); track session.id) {
           <mat-card class="surface-card session-card" appearance="outlined">
             <mat-card-header class="session-header">
@@ -311,9 +327,25 @@ export class AttestationsComponent {
   }
 
   protected removeCandidate(cand: AttestationCandidate): void {
-    const res = this.store.removeAttestationCandidate(cand.id);
-    this.snackBar.open(res.ok ? 'Кандидата видалено.' : (res.error ?? 'Помилка.'), 'OK', {
-      duration: 2800,
+    const ref = this.dialog.open<ConfirmDialogComponent, ConfirmDialogData, boolean>(
+      ConfirmDialogComponent,
+      {
+        data: {
+          title: 'Видалити кандидата?',
+          message: `Видалити спортсмена «${this.athleteName(cand.athleteId)}» зі списку кандидатів на атестацію?`,
+          confirmLabel: 'Видалити',
+          destructive: true,
+        },
+      },
+    );
+    ref.afterClosed().subscribe((confirmed) => {
+      if (!confirmed) {
+        return;
+      }
+      const res = this.store.removeAttestationCandidate(cand.id);
+      this.snackBar.open(res.ok ? 'Кандидата видалено.' : (res.error ?? 'Помилка.'), 'OK', {
+        duration: 2800,
+      });
     });
   }
 

@@ -8,7 +8,9 @@ import {
   SeasonRatingApproval,
 } from '../models/crm.models';
 import {
+  ALL_SEASONS,
   calculateCompetitionPoints,
+  compareByCompetitionsCount,
   computeAthleteRatings,
   computeCoachRatings,
   computeSeasonBestRatings,
@@ -131,5 +133,110 @@ describe('scoring.util', () => {
     const coachRatings = computeCoachRatings(coaches, athletes, competitions, results, '2026–2027');
     expect(coachRatings.length).toBe(1);
     expect(coachRatings[0]?.totalPoints).toBe(10.5);
+  });
+
+  it('handles boundary category count and empty results', () => {
+    expect(calculateCompetitionPoints(1, 0)).toBe(1.5);
+    const emptyRatings = computeAthleteRatings(
+      athletes,
+      coaches,
+      competitions,
+      [],
+      approvals,
+      '2026–2027',
+    );
+    expect(emptyRatings.every((row) => row.totalPoints === 0 && row.entriesCount === 0)).toBe(true);
+  });
+
+  it('aggregates across ALL_SEASONS including multiple seasons', () => {
+    const multiCompetitions: readonly Competition[] = [
+      ...competitions,
+      {
+        id: 'comp-prev',
+        name: 'Турнір минулого сезону',
+        season: '2025–2026',
+        startDate: '2026-04-10',
+        endDate: '2026-04-10',
+        location: 'Одеса',
+        level: 'regional',
+        registrationDeadline: '2026-04-01',
+        status: 'completed',
+        description: '',
+      },
+    ];
+    const multiResults: readonly CompetitionResult[] = [
+      ...results,
+      {
+        id: 'r6',
+        competitionId: 'comp-prev',
+        athleteId: 'ath-2',
+        discipline: 'tul',
+        placement: 1,
+        categoryAthletesCount: 5,
+        categoryLabel: '',
+      },
+    ];
+
+    const ratings = computeAthleteRatings(
+      athletes,
+      coaches,
+      multiCompetitions,
+      multiResults,
+      approvals,
+      ALL_SEASONS,
+    );
+    const second = ratings.find((row) => row.athlete.id === 'ath-2');
+    expect(second?.competitionsCount).toBe(2);
+    expect(second?.totalPoints).toBe(4.5);
+  });
+
+  it('orders by distinct competitions count, then totalPoints, then entriesCount', () => {
+    const extraComp: Competition = {
+      id: 'comp-3',
+      name: 'Турнір 3',
+      season: '2026–2027',
+      startDate: '2026-12-01',
+      endDate: '2026-12-01',
+      location: 'Київ',
+      level: 'club',
+      registrationDeadline: '2026-11-25',
+      status: 'completed',
+      description: '',
+    };
+    const tieAthletes: readonly Athlete[] = [
+      ...athletes,
+      {
+        id: 'ath-3',
+        fullName: 'Спортсмен 3',
+        birthDate: '2013-01-01',
+        weightKg: 40,
+        beltRank: '5_gup',
+        coachId: 'coach-1',
+        active: true,
+        phone: '',
+        notes: '',
+      },
+    ];
+    const tieResults: readonly CompetitionResult[] = [
+      { id: 't1', competitionId: 'comp-1', athleteId: 'ath-1', discipline: 'sparring', placement: 1, categoryAthletesCount: 4, categoryLabel: '' },
+      { id: 't2', competitionId: 'comp-2', athleteId: 'ath-1', discipline: 'sparring', placement: 2, categoryAthletesCount: 4, categoryLabel: '' },
+      { id: 't3', competitionId: 'comp-1', athleteId: 'ath-2', discipline: 'sparring', placement: 1, categoryAthletesCount: 4, categoryLabel: '' },
+      { id: 't4', competitionId: 'comp-2', athleteId: 'ath-2', discipline: 'sparring', placement: 2, categoryAthletesCount: 4, categoryLabel: '' },
+      { id: 't5', competitionId: 'comp-2', athleteId: 'ath-2', discipline: 'tul', placement: 'none', categoryAthletesCount: 4, categoryLabel: '' },
+      { id: 't6', competitionId: 'comp-1', athleteId: 'ath-3', discipline: 'tul', placement: 'none', categoryAthletesCount: 4, categoryLabel: '' },
+      { id: 't7', competitionId: 'comp-2', athleteId: 'ath-3', discipline: 'tul', placement: 'none', categoryAthletesCount: 4, categoryLabel: '' },
+      { id: 't8', competitionId: 'comp-3', athleteId: 'ath-3', discipline: 'tul', placement: 'none', categoryAthletesCount: 4, categoryLabel: '' },
+    ];
+
+    const ratings = computeAthleteRatings(
+      tieAthletes,
+      coaches,
+      [...competitions, extraComp],
+      tieResults,
+      approvals,
+      '2026–2027',
+    );
+    const sorted = [...ratings].sort(compareByCompetitionsCount);
+    expect(sorted.map((r) => r.athlete.id)).toEqual(['ath-3', 'ath-2', 'ath-1']);
   });
 });

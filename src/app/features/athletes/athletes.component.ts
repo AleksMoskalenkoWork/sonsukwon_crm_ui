@@ -66,6 +66,17 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
             formControlName="searchTerm"
             placeholder="Введіть ім'я..."
           />
+          @if (filtersForm.controls.searchTerm.value.length > 0) {
+            <button
+              mat-icon-button
+              matSuffix
+              type="button"
+              aria-label="Очистити пошук"
+              (click)="filtersForm.controls.searchTerm.setValue('')"
+            >
+              <mat-icon aria-hidden="true">close</mat-icon>
+            </button>
+          }
         </mat-form-field>
 
         @if (!auth.hasOwnAthletesScopeOnly()) {
@@ -104,6 +115,18 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
             Тільки мої
           </mat-slide-toggle>
         }
+
+        @if (hasActiveFilters()) {
+          <button
+            mat-stroked-button
+            type="button"
+            class="filter-reset-btn"
+            (click)="resetFilters()"
+          >
+            <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+            Скинути фільтри
+          </button>
+        }
       </form>
 
       <section class="surface-card">
@@ -115,7 +138,24 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
         @if (filteredAthletes().length === 0) {
           <div class="empty-state">
             <mat-icon aria-hidden="true">person_search</mat-icon>
-            <span>За вибраними фільтрами спортсменів не знайдено.</span>
+            <span>
+              {{
+                store.athletes().length === 0
+                  ? 'Спортсменів ще не додано.'
+                  : 'За вибраними фільтрами спортсменів не знайдено.'
+              }}
+            </span>
+            @if (store.athletes().length === 0 && auth.canCreateAthlete()) {
+              <button mat-flat-button type="button" (click)="openCreateDialog()">
+                <mat-icon aria-hidden="true">person_add</mat-icon>
+                Додати спортсмена
+              </button>
+            } @else if (hasActiveFilters()) {
+              <button mat-stroked-button type="button" (click)="resetFilters()">
+                <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+                Скинути фільтри
+              </button>
+            }
           </div>
         } @else {
           <div class="table-wrapper">
@@ -283,6 +323,17 @@ export class AthletesComponent {
     initialValue: this.filtersForm.getRawValue(),
   });
 
+  protected readonly hasActiveFilters = computed(() => {
+    const f = this.filters();
+    return (
+      (f.searchTerm ?? '').trim().length > 0 ||
+      (f.coachId ?? 'all') !== 'all' ||
+      (f.beltRank ?? 'all') !== 'all' ||
+      (f.status ?? 'all') !== 'all' ||
+      Boolean(f.onlyMine)
+    );
+  });
+
   protected readonly coachMap = computed(
     () => new Map(this.store.coaches().map((coach) => [coach.id, coach.fullName])),
   );
@@ -333,6 +384,16 @@ export class AthletesComponent {
   protected readonly filteredActiveCount = computed(
     () => this.filteredAthletes().filter((athlete) => athlete.active).length,
   );
+
+  protected resetFilters(): void {
+    this.filtersForm.reset({
+      searchTerm: '',
+      coachId: 'all',
+      beltRank: 'all',
+      status: 'all',
+      onlyMine: false,
+    });
+  }
 
   protected coachName(coachId: string): string {
     return this.coachMap().get(coachId) ?? 'Не призначено';

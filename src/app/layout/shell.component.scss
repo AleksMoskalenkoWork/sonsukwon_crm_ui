@@ -154,6 +154,21 @@
   color: #cbd5e1;
 }
 
+.user-menu-header {
+  padding: 8px 16px;
+  min-width: 220px;
+}
+
+.user-menu-name {
+  font-weight: 600;
+  color: var(--crm-text);
+}
+
+.user-menu-title {
+  font-size: 0.8rem;
+  color: var(--crm-text-muted);
+}
+
 .app-content {
   display: flex;
   flex-direction: column;

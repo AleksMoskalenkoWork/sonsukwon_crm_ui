@@ -1,27 +1,15 @@
-import { expect, test } from '@playwright/test';
-
+import { expect, SAMPLE_COACH, test } from './fixtures/crm.fixture';
 import {
   E2E_ADMIN_EMAIL,
   loginAsHeadAdmin,
-  MockCoachRow,
   setupSupabaseMock,
 } from './supabase-mock';
-
-const INITIAL_COACH: MockCoachRow = {
-  id: 'coach-e2e-1',
-  full_name: 'Дмитро Коваленко',
-  belt_rank: '4_dan',
-  experience_years: 12,
-  specialization: 'Спаринг',
-  bio: 'Старший інструктор клубу.',
-  phone: '+380671110001',
-  gym_location: 'Зал Центр',
-  active: true,
-};
 
 test.describe('Sonsukwon ITF CRM critical flows', () => {
   test('redirects unauthenticated users, rejects wrong credentials, logs in and logs out', async ({
     page,
+    shell,
+    coachesPage,
   }) => {
     await setupSupabaseMock(page);
     await page.goto('/coaches');
@@ -35,48 +23,54 @@ test.describe('Sonsukwon ITF CRM critical flows', () => {
     await expect(page.getByRole('alert')).toContainText('Невірний email або пароль.');
 
     await loginAsHeadAdmin(page, /\/coaches$/);
-    await expect(page.getByRole('heading', { name: 'Тренери клубу' })).toBeVisible();
+    await expect(coachesPage.heading).toBeVisible();
 
-    await page.getByRole('button', { name: /меню користувача/ }).click();
-    await page.getByRole('menuitem', { name: 'Вийти' }).click();
+    await shell.logout();
     await expect(page).toHaveURL(/\/login$/);
   });
 
-  test('head admin views empty coaches list, creates, filters, edits, and deletes a coach', async ({
+  test('head admin handles coaches load error retry, creates, filters, clears search, edits, and deletes a coach', async ({
     page,
+    shell,
+    coachesPage,
+    confirmDialog,
+    loginHeadAdmin,
   }) => {
-    await setupSupabaseMock(page);
-    await loginAsHeadAdmin(page);
-    await page
-      .getByRole('navigation', { name: 'Головна навігація' })
-      .getByRole('link', { name: 'Тренери' })
-      .click();
-    await expect(page.getByRole('heading', { name: 'Тренери клубу' })).toBeVisible();
+    await loginHeadAdmin([], { failCoachesLoadOnce: true });
+    await shell.navigateTo('Тренери');
+    await expect(coachesPage.heading).toBeVisible();
+
+    // Error banner & retry recovery
+    await expect(page.getByRole('alert')).toContainText('Помилка підключення до бази даних');
+    await coachesPage.retryLoad();
+    await expect(page.getByRole('alert')).toBeHidden();
     await expect(page.getByText('Тренерів ще не додано.')).toBeVisible();
 
     // Create coach
-    await page.getByRole('button', { name: 'Додати тренера' }).first().click();
-    const createDialog = page.getByRole('dialog');
-    await createDialog.getByLabel('ПІБ тренера').fill('Олег Коваленко');
-    await createDialog.getByLabel('Пояс (Дан / Куп)').click();
-    await page.getByRole('option', { name: /3 Дан/ }).click();
-    await createDialog.getByLabel('Стаж (років)').fill('10');
-    await createDialog.getByLabel('Спеціалізація').fill('Спаринг');
-    await createDialog.getByLabel('Зал / філія').fill('Зал Центр');
-    await createDialog.getByLabel('Телефон').fill('+380671112233');
-    await createDialog.getByRole('button', { name: 'Зберегти' }).click();
+    await coachesPage.openCreate();
+    await coachesPage.fillAndSave({
+      fullName: 'Олег Коваленко',
+      beltLabel: /3 Дан/,
+      experienceYears: '10',
+      specialization: 'Спаринг',
+      gymLocation: 'Зал Центр',
+      phone: '+380671112233',
+    });
 
-    const coachRow = page.getByRole('row', { name: /Олег Коваленко/ });
+    const coachRow = coachesPage.row(/Олег Коваленко/);
     await expect(coachRow).toBeVisible();
     await expect(coachRow).toContainText('Спаринг');
 
-    // Filter search
-    const search = page.getByLabel('Пошук тренера');
-    await search.fill('НемаєТакого');
+    // Filter search, clear, and reset
+    await coachesPage.search('НемаєТакого');
     await expect(page.getByText('За заданими фільтрами тренерів не знайдено.')).toBeVisible();
-    await search.fill('Олег');
+    await coachesPage.clearSearch();
     await expect(coachRow).toBeVisible();
-    await search.fill('');
+
+    await coachesPage.search('Неіснуючий');
+    await expect(page.getByText('За заданими фільтрами тренерів не знайдено.')).toBeVisible();
+    await coachesPage.resetFilters();
+    await expect(coachRow).toBeVisible();
 
     // Edit coach
     await coachRow.getByRole('button', { name: 'Редагувати тренера' }).click();
@@ -87,66 +81,216 @@ test.describe('Sonsukwon ITF CRM critical flows', () => {
 
     // Check profile tab
     await page.getByRole('tab', { name: 'Профілі' }).click();
-    await expect(page.getByText('Олег Коваленко')).toBeVisible();
+    await expect(
+      page.getByRole('tabpanel', { name: 'Профілі' }).getByText('Олег Коваленко'),
+    ).toBeVisible();
 
-    // Delete coach
+    // Delete coach (cancel first, then confirm)
     await page.getByRole('tab', { name: 'Загальний перелік тренерів' }).click();
     await coachRow.getByRole('button', { name: 'Видалити тренера' }).click();
-    const confirmDialog = page.getByRole('dialog');
-    await expect(confirmDialog.getByRole('heading', { name: 'Видалити тренера?' })).toBeVisible();
-    await confirmDialog.getByRole('button', { name: 'Видалити' }).click();
+    await confirmDialog.expectTitle('Видалити тренера?');
+    await confirmDialog.cancel();
+    await expect(coachRow).toBeVisible();
+
+    await coachRow.getByRole('button', { name: 'Видалити тренера' }).click();
+    await confirmDialog.expectTitle('Видалити тренера?');
+    await confirmDialog.confirm('Видалити');
     await expect(page.getByText('Тренерів ще не додано.')).toBeVisible();
   });
 
-  test('head admin creates and deletes an athlete linked to a Supabase coach', async ({ page }) => {
-    await setupSupabaseMock(page, [INITIAL_COACH]);
-    await loginAsHeadAdmin(page);
-    await page
-      .getByRole('navigation', { name: 'Головна навігація' })
-      .getByRole('link', { name: 'Спортсмени' })
-      .click();
-    await expect(page.getByRole('heading', { name: 'База спортсменів' })).toBeVisible();
+  test('head admin validates athlete boundary weight, creates, filters, cancels and confirms delete', async ({
+    page,
+    shell,
+    athletesPage,
+    confirmDialog,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin([SAMPLE_COACH]);
+    await shell.navigateTo('Спортсмени');
+    await expect(athletesPage.heading).toBeVisible();
 
-    await page.getByRole('button', { name: 'Додати спортсмена' }).click();
+    await athletesPage.openCreate();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('ПІБ спортсмена').fill('Тест Плейрайт');
-    await dialog.getByLabel('Вага (кг)').fill('44');
+
+    // Boundary validation: invalid weight (< 10 kg) blocks submission
+    const weightInput = dialog.getByLabel('Вага (кг)');
+    await weightInput.fill('5');
+    await weightInput.blur();
+    await expect(dialog.getByText('Вкажіть вагу від 10 до 180 кг')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Додати спортсмена' })).toBeDisabled();
+
+    // Valid input
+    await weightInput.fill('44');
     await dialog.getByLabel('Пояс (куп / дан)').click();
     await page.getByRole('option', { name: /6 куп/ }).click();
     await expect(dialog.getByRole('img', { name: /Пояс 6 куп/ })).toBeVisible();
     await dialog.getByRole('button', { name: 'Додати спортсмена' }).click();
 
-    await expect(page.getByRole('row', { name: /Тест Плейрайт/ })).toBeVisible();
+    const athleteRow = athletesPage.row(/Тест Плейрайт/);
+    await expect(athleteRow).toBeVisible();
+
+    // Filter + reset
+    await athletesPage.searchInput.fill('Немає');
+    await expect(page.getByText('За вибраними фільтрами спортсменів не знайдено.')).toBeVisible();
+    await athletesPage.resetFilters();
+    await expect(athleteRow).toBeVisible();
+
+    // Delete cancel keeps row, confirm removes row
+    await page.getByRole('button', { name: 'Видалити Тест Плейрайт' }).click();
+    await confirmDialog.expectTitle('Видалити спортсмена?');
+    await confirmDialog.cancel();
+    await expect(athleteRow).toBeVisible();
 
     await page.getByRole('button', { name: 'Видалити Тест Плейрайт' }).click();
-    const confirmDialog = page.getByRole('dialog');
-    await expect(
-      confirmDialog.getByRole('heading', { name: 'Видалити спортсмена?' }),
-    ).toBeVisible();
-    await confirmDialog.getByRole('button', { name: 'Видалити' }).click();
-    await expect(page.getByRole('row', { name: /Тест Плейрайт/ })).toBeHidden();
+    await confirmDialog.expectTitle('Видалити спортсмена?');
+    await confirmDialog.confirm('Видалити');
+    await expect(athleteRow).toBeHidden();
   });
 
-  test('management page shows head admin and clean empty users table', async ({ page }) => {
-    await setupSupabaseMock(page);
-    await loginAsHeadAdmin(page);
-    await page
-      .getByRole('navigation', { name: 'Головна навігація' })
-      .getByRole('link', { name: 'Керування' })
-      .click();
+  test('competitions and applications enforce date validation, status transitions, and withdraw confirmation', async ({
+    page,
+    shell,
+    athletesPage,
+    confirmDialog,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin([SAMPLE_COACH]);
+
+    // Seed athlete via UI
+    await shell.navigateTo('Спортсмени');
+    await athletesPage.openCreate();
+    const athDialog = page.getByRole('dialog');
+    await athDialog.getByLabel('ПІБ спортсмена').fill('Боєць Заявки');
+    await athDialog.getByLabel('Вага (кг)').fill('48');
+    await athDialog.getByRole('button', { name: 'Додати спортсмена' }).click();
+    await expect(athletesPage.row(/Боєць Заявки/)).toBeVisible();
+
+    // Competitions: validate invalid date ordering
+    await shell.navigateTo('Календар змагань');
+    await expect(page.getByRole('heading', { name: 'Календар змагань' })).toBeVisible();
+    await page.getByRole('button', { name: 'Додати змагання' }).first().click();
+
+    const compDialog = page.getByRole('dialog');
+    await compDialog.getByLabel('Назва турніру').fill('Кубок Сонсуквон');
+    await compDialog.getByLabel('Місце проведення').fill('Київ');
+    await compDialog.getByLabel('Дата початку').fill('2027-03-10');
+    await compDialog.getByLabel('Дата завершення').fill('2027-03-08');
+    await expect(
+      compDialog.getByText('Дата завершення не може бути раніше дати початку.'),
+    ).toBeVisible();
+    await expect(compDialog.getByRole('button', { name: 'Зберегти' })).toBeDisabled();
+
+    await compDialog.getByLabel('Дата завершення').fill('2027-03-11');
+    await compDialog.getByRole('button', { name: 'Зберегти' }).click();
+    await expect(page.getByText('Кубок Сонсуквон')).toBeVisible();
+
+    // Applications: submit, reject, approve, cancel withdraw, confirm withdraw
+    await shell.navigateTo(/Заявки на турнір/);
+    await expect(page.getByRole('heading', { name: 'Заявки на турнір' })).toBeVisible();
+    await page.getByRole('button', { name: 'Подати заявку' }).first().click();
+
+    const appDialog = page.getByRole('dialog');
+    await appDialog.getByRole('button', { name: 'Подати заявку' }).click();
+
+    const appRow = page.getByRole('row', { name: /Боєць Заявки/ });
+    await expect(appRow).toBeVisible();
+    await expect(appRow).toContainText('Підтверджено');
+
+    await appRow.getByRole('button', { name: 'Відхилити заявку: Боєць Заявки' }).click();
+    await expect(appRow).toContainText('Відхилено');
+
+    await appRow.getByRole('button', { name: 'Підтвердити заявку: Боєць Заявки' }).click();
+    await expect(appRow).toContainText('Підтверджено');
+
+    // Withdraw confirmation dialog
+    await appRow.getByRole('button', { name: 'Відкликати заявку: Боєць Заявки' }).click();
+    await confirmDialog.expectTitle('Відкликати заявку?');
+    await confirmDialog.cancel();
+    await expect(appRow).toBeVisible();
+
+    await appRow.getByRole('button', { name: 'Відкликати заявку: Боєць Заявки' }).click();
+    await confirmDialog.expectTitle('Відкликати заявку?');
+    await confirmDialog.confirm('Відкликати');
+    await expect(appRow).toBeHidden();
+  });
+
+  test('attestations promote athlete belt cross-module and confirm candidate removal', async ({
+    page,
+    shell,
+    athletesPage,
+    confirmDialog,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin([SAMPLE_COACH]);
+
+    // Create athlete with default 10 gup
+    await shell.navigateTo('Спортсмени');
+    await athletesPage.openCreate();
+    const athDialog = page.getByRole('dialog');
+    await athDialog.getByLabel('ПІБ спортсмена').fill('Кандидат Пояс');
+    await athDialog.getByLabel('Вага (кг)').fill('38');
+    await athDialog.getByRole('button', { name: 'Додати спортсмена' }).click();
+    await expect(athletesPage.row(/Кандидат Пояс/)).toContainText('10 куп');
+
+    // Create attestation session
+    await shell.navigateTo('Атестація');
+    await expect(page.getByRole('heading', { name: 'Атестація на пояси' })).toBeVisible();
+    await expect(page.getByText('Сесій атестації ще не створено.')).toBeVisible();
+    await page.getByRole('button', { name: 'Нова атестація' }).first().click();
+
+    const sessDialog = page.getByRole('dialog');
+    await sessDialog.getByLabel('Назва атестації').fill('Зимова сесія');
+    await sessDialog.getByLabel('Місце проведення').fill('Зал Центр');
+    await sessDialog.getByLabel('Екзаменатор').fill('Сергій Герасименко');
+    await sessDialog.getByRole('button', { name: /Створити|Зберегти/ }).click();
+    await expect(page.getByText('Зимова сесія')).toBeVisible();
+
+    // Add candidate
+    await page.getByRole('button', { name: 'Додати кандидата' }).click();
+    const candDialog = page.getByRole('dialog');
+    await candDialog.getByRole('button', { name: 'Додати кандидата' }).click();
+
+    const candRow = page.getByRole('row', { name: /Кандидат Пояс/ });
+    await expect(candRow).toBeVisible();
+
+    // Cancel removal preserves candidate
+    await candRow.getByRole('button', { name: 'Видалити кандидата: Кандидат Пояс' }).click();
+    await confirmDialog.expectTitle('Видалити кандидата?');
+    await confirmDialog.cancel();
+    await expect(candRow).toBeVisible();
+
+    // Mark passed -> auto promote belt
+    await candRow.getByRole('button', { name: 'Позначити склав: Кандидат Пояс' }).click();
+    await expect(candRow).toContainText('Склав(ла)');
+
+    // Verify belt updated in Athletes module
+    await shell.navigateTo('Спортсмени');
+    await expect(athletesPage.row(/Кандидат Пояс/)).toContainText('9 куп');
+  });
+
+  test('management page shows head admin and clean empty users table', async ({
+    page,
+    shell,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin();
+    await shell.navigateTo('Керування');
     await expect(page.getByRole('heading', { name: 'Керування доступом' })).toBeVisible();
 
     await page.getByRole('tab', { name: /Користувачі та ролі/ }).click();
+    await expect(page.getByText('Облікових записів ще не додано.')).toBeVisible();
     await expect(page.getByText('Ірина Савченко')).toBeHidden();
     await expect(page.getByText('Дмитро Коваленко')).toBeHidden();
   });
 
-  test('head admin edits own profile and changes password', async ({ page }) => {
-    await setupSupabaseMock(page);
-    await loginAsHeadAdmin(page);
-
-    await page.getByRole('button', { name: /меню користувача/ }).click();
-    await page.getByRole('menuitem', { name: 'Редагувати профіль' }).click();
+  test('head admin edits own profile and changes password', async ({
+    page,
+    shell,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin();
+    await shell.openProfileFromMenu();
 
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('heading', { name: 'Редагування профілю' })).toBeVisible();
@@ -156,8 +300,8 @@ test.describe('Sonsukwon ITF CRM critical flows', () => {
     await dialog.getByRole('button', { name: 'Зберегти дані' }).click();
 
     await expect(page.getByText('Профіль оновлено.')).toBeVisible();
-    await expect(page.locator('.role-summary-name')).toContainText('Сергій Герасименко (Оновлено)');
-    await expect(page.locator('.role-summary-title')).toContainText('Головний адмін · VI Дан');
+    await expect(shell.profileRegion).toContainText('Сергій Герасименко (Оновлено)');
+    await expect(shell.profileRegion).toContainText('Головний адмін · VI Дан');
 
     await dialog.getByLabel('Новий пароль').fill('newpass123');
     await dialog.getByLabel('Підтвердження пароля').fill('other123');
@@ -170,5 +314,23 @@ test.describe('Sonsukwon ITF CRM critical flows', () => {
 
     await dialog.getByRole('button', { name: 'Закрити' }).click();
     await expect(dialog).toBeHidden();
+  });
+
+  test('mobile viewport supports drawer navigation and closes drawer after selecting route', async ({
+    page,
+    shell,
+    coachesPage,
+    loginHeadAdmin,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await loginHeadAdmin([SAMPLE_COACH]);
+
+    await expect(page.getByText('Сонсуквон ITF')).toBeVisible();
+    await shell.toggleSidenav();
+    await expect(shell.navigation).toBeVisible();
+
+    await shell.navigateTo('Тренери');
+    await expect(coachesPage.heading).toBeVisible();
+    await expect(shell.navigation).toBeHidden();
   });
 });

@@ -119,6 +119,37 @@ body {
   max-width: 360px;
 }
 
+.filter-reset-btn {
+  margin-bottom: 14px;
+  white-space: nowrap;
+}
+
+.error-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--crm-danger-bg);
+  color: var(--crm-danger-fg);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.error-banner-text {
+  flex: 1 1 auto;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--crm-navy-soft);
+  outline-offset: 2px;
+}
+
 .surface-card {
   background: var(--crm-surface);
   border: 1px solid var(--crm-border);

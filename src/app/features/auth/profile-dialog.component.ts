@@ -20,9 +20,9 @@ import { AuthService } from '../../core/services/auth.service';
 const passwordsMatchValidator: ValidatorFn = (
   group: AbstractControl,
 ): ValidationErrors | null => {
-  const next = group.get('newPassword')?.value as string | undefined;
-  const confirm = group.get('confirmPassword')?.value as string | undefined;
-  if (!next || !confirm) {
+  const next: unknown = group.get('newPassword')?.value;
+  const confirm: unknown = group.get('confirmPassword')?.value;
+  if (typeof next !== 'string' || typeof confirm !== 'string' || !next || !confirm) {
     return null;
   }
   return next === confirm ? null : { passwordMismatch: true };

@@ -31,6 +31,32 @@ interface CoachRow {
 const COACH_COLUMNS =
   'id, full_name, belt_rank, experience_years, specialization, bio, phone, gym_location, active';
 
+function isCoachRow(value: unknown): value is CoachRow {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  return (
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'full_name' in value &&
+    typeof value.full_name === 'string' &&
+    'belt_rank' in value &&
+    typeof value.belt_rank === 'string' &&
+    'experience_years' in value &&
+    typeof value.experience_years === 'number' &&
+    'specialization' in value &&
+    typeof value.specialization === 'string' &&
+    'bio' in value &&
+    typeof value.bio === 'string' &&
+    'phone' in value &&
+    typeof value.phone === 'string' &&
+    'gym_location' in value &&
+    typeof value.gym_location === 'string' &&
+    'active' in value &&
+    typeof value.active === 'boolean'
+  );
+}
+
 function mapCoachRow(row: CoachRow): Coach {
   return {
     id: row.id,
@@ -97,7 +123,7 @@ export class CoachesService {
         return;
       }
 
-      const rows = (data ?? []) as CoachRow[];
+      const rows = Array.isArray(data) ? data.filter(isCoachRow) : [];
       this.coachesSignal.set(sortCoaches(rows.map(mapCoachRow)));
     } catch (err) {
       this.errorSignal.set(err instanceof Error ? err.message : 'Не вдалося завантажити тренерів.');
