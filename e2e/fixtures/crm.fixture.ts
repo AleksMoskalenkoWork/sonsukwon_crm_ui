@@ -25,10 +25,15 @@ export const SAMPLE_COACH: MockCoachRow = {
 };
 
 export async function assertNoAxeViolations(page: Page, contextLabel: string): Promise<void> {
-  // Wait for web fonts (including Material Icons ligatures) to finish loading
-  // so AXE computes accurate visible text for icon buttons.
+  // Wait for web fonts (including Material Icons ligatures) and any active
+  // enter/fade animations (e.g., Material dialogs/drawers) to finish so AXE
+  // computes accurate labels and final-state color contrast.
   await page.evaluate(async () => {
     await document.fonts.ready;
+    const animations = document.getAnimations();
+    await Promise.all(
+      animations.map((animation) => animation.finished.catch(() => undefined)),
+    );
   });
 
   const results = await new AxeBuilder({ page })

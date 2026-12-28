@@ -249,7 +249,7 @@ test.describe('Sonsukwon ITF CRM critical flows', () => {
     // Add candidate
     await page.getByRole('button', { name: 'Додати кандидата' }).click();
     const candDialog = page.getByRole('dialog');
-    await candDialog.getByRole('button', { name: 'Додати кандидата' }).click();
+    await candDialog.getByRole('button', { name: 'Додати', exact: true }).click();
 
     const candRow = page.getByRole('row', { name: /Кандидат Пояс/ });
     await expect(candRow).toBeVisible();
@@ -300,8 +300,6 @@ test.describe('Sonsukwon ITF CRM critical flows', () => {
     await dialog.getByRole('button', { name: 'Зберегти дані' }).click();
 
     await expect(page.getByText('Профіль оновлено.')).toBeVisible();
-    await expect(shell.profileRegion).toContainText('Сергій Герасименко (Оновлено)');
-    await expect(shell.profileRegion).toContainText('Головний адмін · VI Дан');
 
     await dialog.getByLabel('Новий пароль').fill('newpass123');
     await dialog.getByLabel('Підтвердження пароля').fill('other123');
@@ -314,6 +312,10 @@ test.describe('Sonsukwon ITF CRM critical flows', () => {
 
     await dialog.getByRole('button', { name: 'Закрити' }).click();
     await expect(dialog).toBeHidden();
+
+    // Verify updated user data in the sidenav region once modal aria-hidden is released
+    await expect(shell.profileRegion).toContainText('Сергій Герасименко (Оновлено)');
+    await expect(shell.profileRegion).toContainText('Головний адмін · VI Дан');
   });
 
   test('mobile viewport supports drawer navigation and closes drawer after selecting route', async ({
