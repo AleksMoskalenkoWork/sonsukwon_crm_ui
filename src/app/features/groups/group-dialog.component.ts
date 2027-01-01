@@ -49,8 +49,14 @@ function minSelected(min: number): ValidatorFn {
       <form [formGroup]="form" class="dialog-form" (ngSubmit)="save()">
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Назва групи</mat-label>
-          <input matInput formControlName="name" placeholder="Наприклад: Збірна клубу · Старші юніори" />
-          @if (form.controls.name.hasError('required') || form.controls.name.hasError('minlength')) {
+          <input
+            matInput
+            formControlName="name"
+            placeholder="Наприклад: Збірна клубу · Старші юніори"
+          />
+          @if (
+            form.controls.name.hasError('required') || form.controls.name.hasError('minlength')
+          ) {
             <mat-error>Вкажіть назву групи (мін. 2 символи)</mat-error>
           }
         </mat-form-field>
@@ -75,7 +81,8 @@ function minSelected(min: number): ValidatorFn {
           <mat-select formControlName="athleteIds" multiple>
             @for (athlete of sortedAthletes(); track athlete.id) {
               <mat-option [value]="athlete.id">
-                {{ athlete.fullName }} — {{ coachName(athlete.coachId) }}{{ athlete.active ? '' : ' (неактивний)' }}
+                {{ athlete.fullName }} — {{ coachName(athlete.coachId)
+                }}{{ athlete.active ? '' : ' (неактивний)' }}
               </mat-option>
             }
           </mat-select>
@@ -109,7 +116,11 @@ function minSelected(min: number): ValidatorFn {
 
           <mat-form-field appearance="outline">
             <mat-label>Зал / локація</mat-label>
-            <input matInput formControlName="gymLocation" placeholder="Зал «Центр» (вул. Шевченка, 24)" />
+            <input
+              matInput
+              formControlName="gymLocation"
+              placeholder="Зал «Центр» (вул. Шевченка, 24)"
+            />
             @if (form.controls.gymLocation.hasError('required')) {
               <mat-error>Вкажіть локацію залу</mat-error>
             }
@@ -118,7 +129,12 @@ function minSelected(min: number): ValidatorFn {
 
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Опис групи</mat-label>
-          <textarea matInput rows="2" formControlName="description" placeholder="Спрямування, цілі підготовки"></textarea>
+          <textarea
+            matInput
+            rows="2"
+            formControlName="description"
+            placeholder="Спрямування, цілі підготовки"
+          ></textarea>
         </mat-form-field>
 
         <mat-slide-toggle formControlName="active">
@@ -151,10 +167,7 @@ export class GroupDialogComponent {
 
   protected readonly form = this.fb.group({
     name: [this.data.group?.name ?? '', [Validators.required, Validators.minLength(2)]],
-    coachIds: this.fb.control<string[]>(
-      [...(this.data.group?.coachIds ?? [])],
-      [minSelected(1)],
-    ),
+    coachIds: this.fb.control<string[]>([...(this.data.group?.coachIds ?? [])], [minSelected(1)]),
     athleteIds: this.fb.control<string[]>([...(this.data.group?.athleteIds ?? [])]),
     schedule: [this.data.group?.schedule ?? '', [Validators.required]],
     gymLocation: [this.data.group?.gymLocation ?? '', [Validators.required]],

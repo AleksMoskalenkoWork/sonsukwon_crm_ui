@@ -108,71 +108,73 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
               </div>
             } @else {
               <div class="table-wrapper">
-              <table
-                mat-table
-                [dataSource]="byPlacement()"
-                class="data-table"
-                aria-label="Рейтинг спортсменів за зайнятими місцями"
-              >
-                <ng-container matColumnDef="rank">
-                  <th mat-header-cell *matHeaderCellDef>#</th>
-                  <td mat-cell *matCellDef="let row; let i = index">
-                    <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{ i + 1 }}</span>
-                  </td>
-                </ng-container>
+                <table
+                  mat-table
+                  [dataSource]="byPlacement()"
+                  class="data-table"
+                  aria-label="Рейтинг спортсменів за зайнятими місцями"
+                >
+                  <ng-container matColumnDef="rank">
+                    <th mat-header-cell *matHeaderCellDef>#</th>
+                    <td mat-cell *matCellDef="let row; let i = index">
+                      <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{
+                        i + 1
+                      }}</span>
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="athlete">
-                  <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
-                  <td mat-cell *matCellDef="let row">
-                    <div class="cell-primary">{{ row.athlete.fullName }}</div>
-                    <div class="cell-secondary">{{ row.coachName }}</div>
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="athlete">
+                    <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
+                    <td mat-cell *matCellDef="let row">
+                      <div class="cell-primary">{{ row.athlete.fullName }}</div>
+                      <div class="cell-secondary">{{ row.coachName }}</div>
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="belt">
-                  <th mat-header-cell *matHeaderCellDef>Пояс</th>
-                  <td mat-cell *matCellDef="let row">
-                    <app-belt-badge [rank]="row.athlete.beltRank" [compact]="true" />
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="belt">
+                    <th mat-header-cell *matHeaderCellDef>Пояс</th>
+                    <td mat-cell *matCellDef="let row">
+                      <app-belt-badge [rank]="row.athlete.beltRank" [compact]="true" />
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="golds">
-                  <th mat-header-cell *matHeaderCellDef>1 м. (≥2 / 1)</th>
-                  <td mat-cell *matCellDef="let row">
-                    {{ row.firstPlaceMulti }} / {{ row.firstPlaceSolo }}
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="golds">
+                    <th mat-header-cell *matHeaderCellDef>1 м. (≥2 / 1)</th>
+                    <td mat-cell *matCellDef="let row">
+                      {{ row.firstPlaceMulti }} / {{ row.firstPlaceSolo }}
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="silver">
-                  <th mat-header-cell *matHeaderCellDef>2 м.</th>
-                  <td mat-cell *matCellDef="let row">{{ row.secondPlace }}</td>
-                </ng-container>
+                  <ng-container matColumnDef="silver">
+                    <th mat-header-cell *matHeaderCellDef>2 м.</th>
+                    <td mat-cell *matCellDef="let row">{{ row.secondPlace }}</td>
+                  </ng-container>
 
-                <ng-container matColumnDef="bronze">
-                  <th mat-header-cell *matHeaderCellDef>3 м.</th>
-                  <td mat-cell *matCellDef="let row">{{ row.thirdPlace }}</td>
-                </ng-container>
+                  <ng-container matColumnDef="bronze">
+                    <th mat-header-cell *matHeaderCellDef>3 м.</th>
+                    <td mat-cell *matCellDef="let row">{{ row.thirdPlace }}</td>
+                  </ng-container>
 
-                <ng-container matColumnDef="none">
-                  <th mat-header-cell *matHeaderCellDef>Без м.</th>
-                  <td mat-cell *matCellDef="let row">{{ row.noPlace }}</td>
-                </ng-container>
+                  <ng-container matColumnDef="none">
+                    <th mat-header-cell *matHeaderCellDef>Без м.</th>
+                    <td mat-cell *matCellDef="let row">{{ row.noPlace }}</td>
+                  </ng-container>
 
-                <ng-container matColumnDef="competitions">
-                  <th mat-header-cell *matHeaderCellDef>Змагань</th>
-                  <td mat-cell *matCellDef="let row">{{ row.competitionsCount }}</td>
-                </ng-container>
+                  <ng-container matColumnDef="competitions">
+                    <th mat-header-cell *matHeaderCellDef>Змагань</th>
+                    <td mat-cell *matCellDef="let row">{{ row.competitionsCount }}</td>
+                  </ng-container>
 
-                <ng-container matColumnDef="points">
-                  <th mat-header-cell *matHeaderCellDef>Бали</th>
-                  <td mat-cell *matCellDef="let row">
-                    <span class="points-pill">{{ formatPoints(row.totalPoints) }} б.</span>
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="points">
+                    <th mat-header-cell *matHeaderCellDef>Бали</th>
+                    <td mat-cell *matCellDef="let row">
+                      <span class="points-pill">{{ formatPoints(row.totalPoints) }} б.</span>
+                    </td>
+                  </ng-container>
 
-                <tr mat-header-row *matHeaderRowDef="placementColumns"></tr>
-                <tr mat-row *matRowDef="let row; columns: placementColumns"></tr>
-              </table>
+                  <tr mat-header-row *matHeaderRowDef="placementColumns"></tr>
+                  <tr mat-row *matRowDef="let row; columns: placementColumns"></tr>
+                </table>
               </div>
             }
           </div>
@@ -199,56 +201,58 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
               </div>
             } @else {
               <div class="table-wrapper">
-              <table
-                mat-table
-                [dataSource]="byCompetitions()"
-                class="data-table"
-                aria-label="Рейтинг спортсменів за кількістю змагань"
-              >
-                <ng-container matColumnDef="rank">
-                  <th mat-header-cell *matHeaderCellDef>#</th>
-                  <td mat-cell *matCellDef="let row; let i = index">
-                    <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{ i + 1 }}</span>
-                  </td>
-                </ng-container>
+                <table
+                  mat-table
+                  [dataSource]="byCompetitions()"
+                  class="data-table"
+                  aria-label="Рейтинг спортсменів за кількістю змагань"
+                >
+                  <ng-container matColumnDef="rank">
+                    <th mat-header-cell *matHeaderCellDef>#</th>
+                    <td mat-cell *matCellDef="let row; let i = index">
+                      <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{
+                        i + 1
+                      }}</span>
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="athlete">
-                  <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
-                  <td mat-cell *matCellDef="let row">
-                    <div class="cell-primary">{{ row.athlete.fullName }}</div>
-                    <div class="cell-secondary">{{ row.coachName }}</div>
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="athlete">
+                    <th mat-header-cell *matHeaderCellDef>Спортсмен</th>
+                    <td mat-cell *matCellDef="let row">
+                      <div class="cell-primary">{{ row.athlete.fullName }}</div>
+                      <div class="cell-secondary">{{ row.coachName }}</div>
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="belt">
-                  <th mat-header-cell *matHeaderCellDef>Пояс</th>
-                  <td mat-cell *matCellDef="let row">
-                    <app-belt-badge [rank]="row.athlete.beltRank" [compact]="true" />
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="belt">
+                    <th mat-header-cell *matHeaderCellDef>Пояс</th>
+                    <td mat-cell *matCellDef="let row">
+                      <app-belt-badge [rank]="row.athlete.beltRank" [compact]="true" />
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="competitions">
-                  <th mat-header-cell *matHeaderCellDef>Турнірів</th>
-                  <td mat-cell *matCellDef="let row">
-                    <strong>{{ row.competitionsCount }}</strong>
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="competitions">
+                    <th mat-header-cell *matHeaderCellDef>Турнірів</th>
+                    <td mat-cell *matCellDef="let row">
+                      <strong>{{ row.competitionsCount }}</strong>
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="entries">
-                  <th mat-header-cell *matHeaderCellDef>Усього виступів</th>
-                  <td mat-cell *matCellDef="let row">{{ row.entriesCount }}</td>
-                </ng-container>
+                  <ng-container matColumnDef="entries">
+                    <th mat-header-cell *matHeaderCellDef>Усього виступів</th>
+                    <td mat-cell *matCellDef="let row">{{ row.entriesCount }}</td>
+                  </ng-container>
 
-                <ng-container matColumnDef="points">
-                  <th mat-header-cell *matHeaderCellDef>Бали</th>
-                  <td mat-cell *matCellDef="let row">
-                    <span class="points-pill">{{ formatPoints(row.totalPoints) }} б.</span>
-                  </td>
-                </ng-container>
+                  <ng-container matColumnDef="points">
+                    <th mat-header-cell *matHeaderCellDef>Бали</th>
+                    <td mat-cell *matCellDef="let row">
+                      <span class="points-pill">{{ formatPoints(row.totalPoints) }} б.</span>
+                    </td>
+                  </ng-container>
 
-                <tr mat-header-row *matHeaderRowDef="competitionColumns"></tr>
-                <tr mat-row *matRowDef="let row; columns: competitionColumns"></tr>
-              </table>
+                  <tr mat-header-row *matHeaderRowDef="competitionColumns"></tr>
+                  <tr mat-row *matRowDef="let row; columns: competitionColumns"></tr>
+                </table>
               </div>
             }
           </div>

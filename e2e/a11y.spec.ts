@@ -89,13 +89,14 @@ test.describe('WCAG AA Accessibility (AXE)', () => {
   }) => {
     await loginHeadAdmin([SAMPLE_COACH]);
 
-    const routes: readonly { readonly link: string | RegExp; readonly heading: string | RegExp }[] = [
-      { link: 'Календар змагань', heading: 'Календар змагань' },
-      { link: /Заявки на турнір/, heading: 'Заявки на турнір' },
-      { link: 'Атестація', heading: 'Атестація на пояси' },
-      { link: 'Рейтинг змагань', heading: 'Рейтинг змагань' },
-      { link: 'Кращий спортсмен сезону', heading: 'Кращий спортсмен сезону' },
-    ];
+    const routes: readonly { readonly link: string | RegExp; readonly heading: string | RegExp }[] =
+      [
+        { link: 'Календар змагань', heading: 'Календар змагань' },
+        { link: /Заявки на турнір/, heading: 'Заявки на турнір' },
+        { link: 'Атестація', heading: 'Атестація на пояси' },
+        { link: 'Рейтинг змагань', heading: 'Рейтинг змагань' },
+        { link: 'Кращий спортсмен сезону', heading: 'Кращий спортсмен сезону' },
+      ];
 
     for (const item of routes) {
       await shell.navigateTo(item.link);
@@ -128,7 +129,10 @@ test.describe('WCAG AA Accessibility (AXE)', () => {
     await page.getByRole('button', { name: 'Скасувати' }).click();
 
     // Confirm delete dialog
-    await coachesPage.row(/Дмитро Коваленко/).getByRole('button', { name: 'Видалити тренера' }).click();
+    await coachesPage
+      .row(/Дмитро Коваленко/)
+      .getByRole('button', { name: 'Видалити тренера' })
+      .click();
     await confirmDialog.expectTitle('Видалити тренера?');
     await assertNoAxeViolations(page, 'Confirm delete dialog');
     await confirmDialog.cancel();

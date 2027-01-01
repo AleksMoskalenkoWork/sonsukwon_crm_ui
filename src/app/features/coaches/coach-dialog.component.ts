@@ -54,7 +54,10 @@ export interface CoachDialogData {
           <mat-form-field appearance="outline">
             <mat-label>Стаж (років)</mat-label>
             <input matInput type="number" min="0" max="60" formControlName="experienceYears" />
-            @if (form.controls.experienceYears.hasError('min') || form.controls.experienceYears.hasError('max')) {
+            @if (
+              form.controls.experienceYears.hasError('min') ||
+              form.controls.experienceYears.hasError('max')
+            ) {
               <mat-error>Від 0 до 60 років</mat-error>
             }
           </mat-form-field>
@@ -62,7 +65,11 @@ export interface CoachDialogData {
 
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Спеціалізація</mat-label>
-          <input matInput formControlName="specialization" placeholder="Спаринг, туль, дитячі групи..." />
+          <input
+            matInput
+            formControlName="specialization"
+            placeholder="Спаринг, туль, дитячі групи..."
+          />
         </mat-form-field>
 
         <div class="form-row-2">
@@ -102,7 +109,9 @@ export class CoachDialogComponent {
 
   protected readonly form = this.fb.group({
     fullName: [this.data.coach?.fullName ?? '', [Validators.required, Validators.minLength(2)]],
-    beltRank: this.fb.control<BeltRank>(this.data.coach?.beltRank ?? '1_dan', [Validators.required]),
+    beltRank: this.fb.control<BeltRank>(this.data.coach?.beltRank ?? '1_dan', [
+      Validators.required,
+    ]),
     experienceYears: [
       this.data.coach?.experienceYears ?? 0,
       [Validators.required, Validators.min(0), Validators.max(60)],

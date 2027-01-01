@@ -50,12 +50,10 @@ export interface RoleModelDialogData {
       <form [formGroup]="form" class="dialog-form" (ngSubmit)="save()">
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Назва моделі керування</mat-label>
-          <input
-            matInput
-            formControlName="name"
-            placeholder="Наприклад: Тренер початкових груп"
-          />
-          @if (form.controls.name.hasError('required') || form.controls.name.hasError('minlength')) {
+          <input matInput formControlName="name" placeholder="Наприклад: Тренер початкових груп" />
+          @if (
+            form.controls.name.hasError('required') || form.controls.name.hasError('minlength')
+          ) {
             <mat-error>Вкажіть назву моделі (мін. 2 символи)</mat-error>
           }
         </mat-form-field>
@@ -78,9 +76,7 @@ export interface RoleModelDialogData {
           <button mat-stroked-button type="button" (click)="applyPreset('senior')">
             Старший тренер
           </button>
-          <button mat-stroked-button type="button" (click)="applyPreset('full')">
-            Усі модулі
-          </button>
+          <button mat-stroked-button type="button" (click)="applyPreset('full')">Усі модулі</button>
           <button mat-stroked-button type="button" (click)="applyPreset('empty')">
             Очистити все
           </button>
@@ -88,10 +84,7 @@ export interface RoleModelDialogData {
 
         <div class="modules-list">
           @for (mod of moduleCatalog; track mod.id) {
-            <section
-              class="module-card"
-              [class.module-card-enabled]="isModuleEnabled(mod.id)"
-            >
+            <section class="module-card" [class.module-card-enabled]="isModuleEnabled(mod.id)">
               <div class="module-header">
                 <div class="module-heading">
                   <mat-icon class="module-icon" aria-hidden="true">{{ mod.icon }}</mat-icon>
@@ -129,7 +122,9 @@ export interface RoleModelDialogData {
                           <mat-label>Видимість учнів у групі</mat-label>
                           <mat-select
                             [value]="permissions().groups.studentsScope"
-                            (selectionChange)="patchGroups({ studentsScope: asScope($event.value) })"
+                            (selectionChange)="
+                              patchGroups({ studentsScope: asScope($event.value) })
+                            "
                           >
                             <mat-option value="own">Тільки свої учні</mat-option>
                             <mat-option value="all">Усі учні групи</mat-option>
@@ -141,7 +136,9 @@ export interface RoleModelDialogData {
                           <mat-select
                             [value]="permissions().groups.attendancePeriod"
                             [disabled]="!permissions().groups.markAttendance"
-                            (selectionChange)="patchGroups({ attendancePeriod: asPeriod($event.value) })"
+                            (selectionChange)="
+                              patchGroups({ attendancePeriod: asPeriod($event.value) })
+                            "
                           >
                             <mat-option value="current_month">Тільки поточний місяць</mat-option>
                             <mat-option value="any_month">Будь-який місяць</mat-option>

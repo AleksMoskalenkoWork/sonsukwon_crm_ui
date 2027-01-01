@@ -45,7 +45,9 @@
           </mat-icon>
           <div class="role-summary-text">
             <span class="role-summary-name">{{ user.name }}</span>
-            <span class="role-summary-title">{{ auth.isHeadAdmin() ? user.title : user.roleModelName }}</span>
+            <span class="role-summary-title">{{
+              auth.isHeadAdmin() ? user.title : user.roleModelName
+            }}</span>
           </div>
           <button
             mat-icon-button

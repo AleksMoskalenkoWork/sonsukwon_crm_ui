@@ -519,9 +519,7 @@ export function getEnabledModulesSummary(permissions: RoleModulePermissions): re
     if (permissions.competitions.manageResults) {
       details.push('результати');
     }
-    summary.push(
-      details.length > 0 ? `Змагання (${details.join(' · ')})` : 'Змагання (перегляд)',
-    );
+    summary.push(details.length > 0 ? `Змагання (${details.join(' · ')})` : 'Змагання (перегляд)');
   }
 
   if (permissions.applications.enabled) {

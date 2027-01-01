@@ -7,15 +7,46 @@ export const E2E_ADMIN_PASSWORD = 'e2e-test-password';
 const ADMIN_USER_ID = 'admin-e2e-uuid';
 
 export interface MockCoachRow {
-  id: string;
-  full_name: string;
-  belt_rank: string;
-  experience_years: number;
-  specialization: string;
-  bio: string;
-  phone: string;
-  gym_location: string;
-  active: boolean;
+  readonly id: string;
+  readonly full_name: string;
+  readonly belt_rank: string;
+  readonly experience_years: number;
+  readonly specialization: string;
+  readonly bio: string;
+  readonly phone: string;
+  readonly gym_location: string;
+  readonly active: boolean;
+}
+
+interface MockAuthUser {
+  readonly id: string;
+  readonly aud: string;
+  readonly role: string;
+  readonly email: string;
+  readonly email_confirmed_at: string;
+  readonly phone: string;
+  readonly app_metadata: {
+    readonly provider: string;
+    readonly providers: readonly string[];
+    readonly role: string;
+  };
+  readonly user_metadata: {
+    readonly full_name: string;
+    readonly title: string;
+  };
+  readonly created_at: string;
+  readonly updated_at: string;
+}
+
+interface MockUserProfileRow {
+  readonly id: string;
+  readonly email: string;
+  readonly full_name: string;
+  readonly title: string;
+  readonly is_head_admin: boolean;
+  readonly coach_id: string | null;
+  readonly role_model_id: string | null;
+  readonly active: boolean;
 }
 
 function toBase64Url(value: string): string {
@@ -41,7 +72,7 @@ function buildMockAccessToken(expUnix: number): string {
   return `${header}.${payload}.e2e-signature`;
 }
 
-function buildMockUser() {
+function buildMockUser(): MockAuthUser {
   const now = new Date().toISOString();
   return {
     id: ADMIN_USER_ID,
@@ -57,7 +88,7 @@ function buildMockUser() {
   };
 }
 
-function buildMockProfile() {
+function buildMockProfile(): MockUserProfileRow {
   return {
     id: ADMIN_USER_ID,
     email: E2E_ADMIN_EMAIL,
@@ -120,9 +151,11 @@ export async function setupSupabaseMock(
 
     // Auth endpoints
     if (url.pathname.startsWith('/auth/v1/token') && method === 'POST') {
-      const body = request.postDataJSON() as { email?: string; password?: string } | null;
-      const email = body?.email?.trim().toLowerCase();
-      if (email === E2E_ADMIN_EMAIL && body?.password === E2E_ADMIN_PASSWORD) {
+      const body = asRecord(request.postDataJSON());
+      const email =
+        typeof body['email'] === 'string' ? body['email'].trim().toLowerCase() : undefined;
+      const password = typeof body['password'] === 'string' ? body['password'] : undefined;
+      if (email === E2E_ADMIN_EMAIL && password === E2E_ADMIN_PASSWORD) {
         const expUnix = Math.floor(Date.now() / 1000) + 3600;
         await route.fulfill({
           status: 200,
@@ -170,15 +203,17 @@ export async function setupSupabaseMock(
     }
 
     if (url.pathname.startsWith('/auth/v1/user') && (method === 'PUT' || method === 'PATCH')) {
-      const body = (request.postDataJSON() ?? {}) as { data?: { full_name?: string; title?: string } };
+      const body = asRecord(request.postDataJSON());
+      const userData = asRecord(body['data']);
       await route.fulfill({
         status: 200,
         headers: jsonHeaders,
         body: JSON.stringify({
           ...buildMockUser(),
           user_metadata: {
-            full_name: body.data?.full_name ?? profile.full_name,
-            title: body.data?.title ?? profile.title,
+            full_name:
+              typeof userData['full_name'] === 'string' ? userData['full_name'] : profile.full_name,
+            title: typeof userData['title'] === 'string' ? userData['title'] : profile.title,
           },
         }),
       });
@@ -197,11 +232,11 @@ export async function setupSupabaseMock(
       }
 
       if (method === 'PATCH') {
-        const raw = (request.postDataJSON() ?? {}) as { full_name?: string; title?: string };
+        const raw = asRecord(request.postDataJSON());
         profile = {
           ...profile,
-          full_name: raw.full_name !== undefined ? String(raw.full_name) : profile.full_name,
-          title: raw.title !== undefined ? String(raw.title) : profile.title,
+          full_name: raw['full_name'] !== undefined ? String(raw['full_name']) : profile.full_name,
+          title: raw['title'] !== undefined ? String(raw['title']) : profile.title,
         };
         await route.fulfill({
           status: 200,
@@ -229,7 +264,9 @@ export async function setupSupabaseMock(
         }
         const sorted = [...coaches].sort((a, b) => a.full_name.localeCompare(b.full_name, 'uk'));
         const payload = wantsObject
-          ? (targetId ? sorted.find((c) => c.id === targetId) ?? null : sorted[0] ?? null)
+          ? targetId
+            ? (sorted.find((c) => c.id === targetId) ?? null)
+            : (sorted[0] ?? null)
           : sorted;
         await route.fulfill({
           status: 200,
@@ -287,9 +324,7 @@ export async function setupSupabaseMock(
           bio: raw['bio'] !== undefined ? String(raw['bio']) : existing.bio,
           phone: raw['phone'] !== undefined ? String(raw['phone']) : existing.phone,
           gym_location:
-            raw['gym_location'] !== undefined
-              ? String(raw['gym_location'])
-              : existing.gym_location,
+            raw['gym_location'] !== undefined ? String(raw['gym_location']) : existing.gym_location,
           active: raw['active'] !== undefined ? Boolean(raw['active']) : existing.active,
         };
         coaches = coaches.map((c) => (c.id === targetId ? updated : c));

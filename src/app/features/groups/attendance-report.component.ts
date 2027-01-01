@@ -179,7 +179,9 @@ import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badg
                 <th mat-header-cell *matHeaderCellDef>Група</th>
                 <td mat-cell *matCellDef="let row">
                   <div class="cell-primary">{{ row.group.name }}</div>
-                  <div class="cell-secondary">{{ row.group.schedule }} · {{ row.group.sessionPrice }} грн/трен.</div>
+                  <div class="cell-secondary">
+                    {{ row.group.schedule }} · {{ row.group.sessionPrice }} грн/трен.
+                  </div>
                 </td>
               </ng-container>
 
@@ -241,56 +243,58 @@ import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badg
               class="data-table"
               aria-label="Зведення відвідуваності по тренерах"
             >
-            <ng-container matColumnDef="coach">
-              <th mat-header-cell *matHeaderCellDef>Тренер</th>
-              <td mat-cell *matCellDef="let row">
-                <div class="cell-primary">{{ row.coach.fullName }}</div>
-                <app-belt-badge [rank]="row.coach.beltRank" [compact]="true" />
-              </td>
-            </ng-container>
+              <ng-container matColumnDef="coach">
+                <th mat-header-cell *matHeaderCellDef>Тренер</th>
+                <td mat-cell *matCellDef="let row">
+                  <div class="cell-primary">{{ row.coach.fullName }}</div>
+                  <app-belt-badge [rank]="row.coach.beltRank" [compact]="true" />
+                </td>
+              </ng-container>
 
-            <ng-container matColumnDef="groups">
-              <th mat-header-cell *matHeaderCellDef>Закріплені групи</th>
-              <td mat-cell *matCellDef="let row">
-                <div>{{ row.assignedGroupsCount }}</div>
-                <div class="cell-secondary">{{ row.assignedGroupNames.join(', ') || '—' }}</div>
-              </td>
-            </ng-container>
+              <ng-container matColumnDef="groups">
+                <th mat-header-cell *matHeaderCellDef>Закріплені групи</th>
+                <td mat-cell *matCellDef="let row">
+                  <div>{{ row.assignedGroupsCount }}</div>
+                  <div class="cell-secondary">{{ row.assignedGroupNames.join(', ') || '—' }}</div>
+                </td>
+              </ng-container>
 
-            <ng-container matColumnDef="sessions">
-              <th mat-header-cell *matHeaderCellDef>Тренувань</th>
-              <td mat-cell *matCellDef="let row">{{ row.sessionsCount }}</td>
-            </ng-container>
+              <ng-container matColumnDef="sessions">
+                <th mat-header-cell *matHeaderCellDef>Тренувань</th>
+                <td mat-cell *matCellDef="let row">{{ row.sessionsCount }}</td>
+              </ng-container>
 
-            <ng-container matColumnDef="attended">
-              <th mat-header-cell *matHeaderCellDef>Відвідувань</th>
-              <td mat-cell *matCellDef="let row">{{ row.summary.present + row.summary.late }}</td>
-            </ng-container>
+              <ng-container matColumnDef="attended">
+                <th mat-header-cell *matHeaderCellDef>Відвідувань</th>
+                <td mat-cell *matCellDef="let row">{{ row.summary.present + row.summary.late }}</td>
+              </ng-container>
 
-            <ng-container matColumnDef="rate">
-              <th mat-header-cell *matHeaderCellDef>Відвідуваність</th>
-              <td mat-cell *matCellDef="let row">
-                <span class="points-pill">{{ row.summary.attendanceRate }}%</span>
-              </td>
-            </ng-container>
+              <ng-container matColumnDef="rate">
+                <th mat-header-cell *matHeaderCellDef>Відвідуваність</th>
+                <td mat-cell *matCellDef="let row">
+                  <span class="points-pill">{{ row.summary.attendanceRate }}%</span>
+                </td>
+              </ng-container>
 
-            <ng-container matColumnDef="amount">
-              <th mat-header-cell *matHeaderCellDef>Сума (грн)</th>
-              <td mat-cell *matCellDef="let row">
-                <strong>{{ row.totalAmount }} грн</strong>
-              </td>
-            </ng-container>
+              <ng-container matColumnDef="amount">
+                <th mat-header-cell *matHeaderCellDef>Сума (грн)</th>
+                <td mat-cell *matCellDef="let row">
+                  <strong>{{ row.totalAmount }} грн</strong>
+                </td>
+              </ng-container>
 
-            <tr mat-header-row *matHeaderRowDef="coachColumns"></tr>
-            <tr mat-row *matRowDef="let row; columns: coachColumns"></tr>
-          </table>
+              <tr mat-header-row *matHeaderRowDef="coachColumns"></tr>
+              <tr mat-row *matRowDef="let row; columns: coachColumns"></tr>
+            </table>
           </div>
         }
       </section>
 
       <section class="surface-card">
         <div class="section-header section-header-with-search">
-          <h3 class="section-title">Деталізація по спортсменах ({{ filteredAthleteRows().length }})</h3>
+          <h3 class="section-title">
+            Деталізація по спортсменах ({{ filteredAthleteRows().length }})
+          </h3>
           <mat-form-field appearance="outline" class="athlete-search no-print">
             <mat-label>Пошук спортсмена</mat-label>
             <mat-icon matPrefix aria-hidden="true">search</mat-icon>
@@ -358,7 +362,9 @@ import { BeltBadgeComponent } from '../../shared/components/belt-badge/belt-badg
                   <span
                     class="status-badge"
                     [class.status-present]="row.summary.attendanceRate >= 80"
-                    [class.status-late]="row.summary.attendanceRate >= 60 && row.summary.attendanceRate < 80"
+                    [class.status-late]="
+                      row.summary.attendanceRate >= 60 && row.summary.attendanceRate < 80
+                    "
                     [class.status-absent]="row.summary.attendanceRate < 60"
                   >
                     {{ row.summary.attendanceRate }}%

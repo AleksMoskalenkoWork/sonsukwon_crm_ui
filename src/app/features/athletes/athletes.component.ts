@@ -61,11 +61,7 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
         <mat-form-field appearance="outline" class="filter-field-search">
           <mat-label>Пошук за ПІБ або приміткою</mat-label>
           <mat-icon matPrefix aria-hidden="true">search</mat-icon>
-          <input
-            matInput
-            formControlName="searchTerm"
-            placeholder="Введіть ім'я..."
-          />
+          <input matInput formControlName="searchTerm" placeholder="Введіть ім'я..." />
           @if (filtersForm.controls.searchTerm.value.length > 0) {
             <button
               mat-icon-button
@@ -131,8 +127,12 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
 
       <section class="surface-card">
         <div class="table-meta">
-          <span>Знайдено спортсменів: <strong>{{ filteredAthletes().length }}</strong></span>
-          <span>Активних: <strong>{{ filteredActiveCount() }}</strong></span>
+          <span
+            >Знайдено спортсменів: <strong>{{ filteredAthletes().length }}</strong></span
+          >
+          <span
+            >Активних: <strong>{{ filteredActiveCount() }}</strong></span
+          >
         </div>
 
         @if (filteredAthletes().length === 0) {

@@ -38,7 +38,9 @@ export interface UserAccountDialogData {
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>ПІБ користувача</mat-label>
           <input matInput formControlName="name" placeholder="Наприклад: Олена Петренко" />
-          @if (form.controls.name.hasError('required') || form.controls.name.hasError('minlength')) {
+          @if (
+            form.controls.name.hasError('required') || form.controls.name.hasError('minlength')
+          ) {
             <mat-error>Вкажіть ПІБ (мін. 2 символи)</mat-error>
           }
         </mat-form-field>
@@ -52,7 +54,9 @@ export interface UserAccountDialogData {
           <mat-form-field appearance="outline">
             <mat-label>Email</mat-label>
             <input matInput type="email" formControlName="email" placeholder="user@sonsukwon.ua" />
-            @if (form.controls.email.hasError('required') || form.controls.email.hasError('email')) {
+            @if (
+              form.controls.email.hasError('required') || form.controls.email.hasError('email')
+            ) {
               <mat-error>Вкажіть коректний email</mat-error>
             }
           </mat-form-field>
@@ -75,7 +79,10 @@ export interface UserAccountDialogData {
                 {{ hidePassword() ? 'visibility' : 'visibility_off' }}
               </mat-icon>
             </button>
-            @if (form.controls.password.hasError('required') || form.controls.password.hasError('minlength')) {
+            @if (
+              form.controls.password.hasError('required') ||
+              form.controls.password.hasError('minlength')
+            ) {
               <mat-error>Мін. 4 символи</mat-error>
             }
           </mat-form-field>
@@ -115,9 +122,7 @@ export interface UserAccountDialogData {
 })
 export class UserAccountDialogComponent {
   private readonly fb = inject(NonNullableFormBuilder);
-  private readonly dialogRef = inject(
-    MatDialogRef<UserAccountDialogComponent, UserAccountPayload>,
-  );
+  private readonly dialogRef = inject(MatDialogRef<UserAccountDialogComponent, UserAccountPayload>);
 
   protected readonly data = inject<UserAccountDialogData>(MAT_DIALOG_DATA);
   protected readonly store = inject(CrmStoreService);
@@ -128,10 +133,7 @@ export class UserAccountDialogComponent {
     name: [this.data.account?.name ?? '', [Validators.required, Validators.minLength(2)]],
     title: [this.data.account?.title ?? ''],
     email: [this.data.account?.email ?? '', [Validators.required, Validators.email]],
-    password: [
-      this.data.account?.password ?? '',
-      [Validators.required, Validators.minLength(4)],
-    ],
+    password: [this.data.account?.password ?? '', [Validators.required, Validators.minLength(4)]],
     roleModelId: [
       this.data.account?.roleModelId ?? this.rbacStore.roleModels()[0]?.id ?? '',
       [Validators.required],

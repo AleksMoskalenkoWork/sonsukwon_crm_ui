@@ -36,6 +36,26 @@ ng build
 
 This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
 
+## Environment configuration
+
+Copy `.env.example` to `.env.local` and provide your local/project Supabase values without committing real secrets.
+
+## Database migrations (Supabase)
+
+Forward-only PostgreSQL migrations live in `supabase/migrations/`. Never edit already-applied migrations; add a new forward migration with:
+
+```bash
+npx supabase migration new <descriptive_snake_case_name>
+```
+
+## Type checking & formatting
+
+```bash
+npm run typecheck
+npm run format:check
+npm run format
+```
+
 ## Running unit tests
 
 To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
@@ -55,7 +75,7 @@ npm run test:e2e
 To type-check the E2E suite without emitting files:
 
 ```bash
-npx tsc -p tsconfig.e2e.json --noEmit
+npm run typecheck:e2e
 ```
 
 Manual test design matrix, edge cases, and bug report template: [e2e/QA_MANUAL_CHECKLIST.md](e2e/QA_MANUAL_CHECKLIST.md).

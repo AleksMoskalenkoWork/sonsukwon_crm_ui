@@ -35,7 +35,9 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     <div class="page-container">
       <app-page-header
         title="Огляд клубу «Сонсуквон»"
-        [subtitle]="'Оперативний стан спортивного клубу Taekwondo ITF · Сезон ' + store.selectedSeason()"
+        [subtitle]="
+          'Оперативний стан спортивного клубу Taekwondo ITF · Сезон ' + store.selectedSeason()
+        "
       >
         @if (auth.canAccessModule('groups')) {
           <a mat-stroked-button routerLink="/groups">
@@ -82,7 +84,9 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
             Заплановані турніри
           </span>
           <span class="kpi-value">{{ upcomingCompetitions().length }}</span>
-          <span class="kpi-sub">Очікують розгляду заявок: {{ store.pendingApplicationsCount() }}</span>
+          <span class="kpi-sub"
+            >Очікують розгляду заявок: {{ store.pendingApplicationsCount() }}</span
+          >
         </mat-card>
 
         <mat-card class="kpi-card" appearance="outlined">
@@ -99,7 +103,10 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
         <mat-card class="surface-card panel-card" appearance="outlined">
           <mat-card-header>
             <mat-card-title>Топ-3 «Кращий спортсмен сезону»</mat-card-title>
-            <mat-card-subtitle>Підтверджені Головним адміном за сезон {{ store.selectedSeason() }}</mat-card-subtitle>
+            <mat-card-subtitle
+              >Підтверджені Головним адміном за сезон
+              {{ store.selectedSeason() }}</mat-card-subtitle
+            >
           </mat-card-header>
           <mat-card-content class="panel-body">
             @if (topSeasonBest().length === 0) {
@@ -111,7 +118,9 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
               <div class="list-stack">
                 @for (row of topSeasonBest(); track row.athlete.id; let i = $index) {
                   <div class="summary-row">
-                    <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{ i + 1 }}</span>
+                    <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{
+                      i + 1
+                    }}</span>
                     <div class="summary-info">
                       <span class="cell-primary">{{ row.athlete.fullName }}</span>
                       <app-belt-badge [rank]="row.athlete.beltRank" [compact]="true" />
@@ -125,7 +134,11 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
           @if (auth.canAccessModule('season_best')) {
             <mat-card-actions align="end">
               <a mat-button routerLink="/season-best">
-                {{ auth.canApproveSeasonRating() ? 'Керувати підтвердженнями' : 'Відкрити рейтинг сезону' }}
+                {{
+                  auth.canApproveSeasonRating()
+                    ? 'Керувати підтвердженнями'
+                    : 'Відкрити рейтинг сезону'
+                }}
               </a>
             </mat-card-actions>
           }
@@ -149,7 +162,8 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
                     <div class="summary-info">
                       <span class="cell-primary">{{ comp.name }}</span>
                       <span class="cell-secondary">
-                        {{ comp.startDate | date: 'dd.MM.yyyy' }} · {{ comp.location }} · {{ levelLabel(comp.level) }}
+                        {{ comp.startDate | date: 'dd.MM.yyyy' }} · {{ comp.location }} ·
+                        {{ levelLabel(comp.level) }}
                       </span>
                     </div>
                     <span class="status-badge" [class]="'status-badge status-' + comp.status">

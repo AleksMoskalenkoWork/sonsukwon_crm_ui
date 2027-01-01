@@ -62,7 +62,10 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
       @if (!auth.isHeadAdmin()) {
         <div class="role-notice role-notice-warn">
           <mat-icon aria-hidden="true">lock</mat-icon>
-          <span>Тренери можуть додавати своїх спортсменів у список кандидатів, але фіксувати результат та підвищувати пояс може лише Головний адмін.</span>
+          <span
+            >Тренери можуть додавати своїх спортсменів у список кандидатів, але фіксувати результат
+            та підвищувати пояс може лише Головний адмін.</span
+          >
         </div>
       }
 
@@ -85,7 +88,8 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
               <div class="session-title-wrap">
                 <mat-card-title>{{ session.title }}</mat-card-title>
                 <mat-card-subtitle>
-                  {{ session.date | date: 'dd.MM.yyyy' }} · {{ session.location }} · Екзаменатор: {{ session.examiner }}
+                  {{ session.date | date: 'dd.MM.yyyy' }} · {{ session.location }} · Екзаменатор:
+                  {{ session.examiner }}
                 </mat-card-subtitle>
               </div>
               <div class="session-header-right">
@@ -169,7 +173,9 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
                               type="button"
                               (click)="setOutcome(cand, 'failed')"
                               matTooltip="Не склав(ла)"
-                              [attr.aria-label]="'Позначити не склав: ' + athleteName(cand.athleteId)"
+                              [attr.aria-label]="
+                                'Позначити не склав: ' + athleteName(cand.athleteId)
+                              "
                             >
                               <mat-icon aria-hidden="true">cancel</mat-icon>
                             </button>
@@ -180,7 +186,9 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
                               type="button"
                               (click)="removeCandidate(cand)"
                               matTooltip="Видалити з атестації"
-                              [attr.aria-label]="'Видалити кандидата: ' + athleteName(cand.athleteId)"
+                              [attr.aria-label]="
+                                'Видалити кандидата: ' + athleteName(cand.athleteId)
+                              "
                             >
                               <mat-icon aria-hidden="true">delete_outline</mat-icon>
                             </button>
@@ -256,7 +264,12 @@ export class AttestationsComponent {
   protected readonly auth = inject(AuthService);
   protected readonly sessionStatusLabel = getAttestationStatusLabel;
   protected readonly outcomeLabel = getAttestationOutcomeLabel;
-  protected readonly displayedColumns: readonly string[] = ['athlete', 'transition', 'outcome', 'actions'];
+  protected readonly displayedColumns: readonly string[] = [
+    'athlete',
+    'transition',
+    'outcome',
+    'actions',
+  ];
 
   protected readonly sortedSessions = computed(() =>
     [...this.store.attestationSessions()].sort((a, b) => b.date.localeCompare(a.date)),
@@ -277,10 +290,7 @@ export class AttestationsComponent {
   }
 
   protected canRemove(cand: AttestationCandidate): boolean {
-    return this.auth.canRemoveAttestationCandidate(
-      cand,
-      this.store.getAthleteById(cand.athleteId),
-    );
+    return this.auth.canRemoveAttestationCandidate(cand, this.store.getAthleteById(cand.athleteId));
   }
 
   protected openNewSession(): void {

@@ -1,9 +1,5 @@
 import { expect, SAMPLE_COACH, test } from './fixtures/crm.fixture';
-import {
-  E2E_ADMIN_EMAIL,
-  loginAsHeadAdmin,
-  setupSupabaseMock,
-} from './supabase-mock';
+import { E2E_ADMIN_EMAIL, loginAsHeadAdmin, setupSupabaseMock } from './supabase-mock';
 
 test.describe('Sonsukwon ITF CRM critical flows', () => {
   test('redirects unauthenticated users, rejects wrong credentials, logs in and logs out', async ({

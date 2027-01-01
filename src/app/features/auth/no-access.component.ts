@@ -20,7 +20,8 @@ import { AuthService } from '../../core/services/auth.service';
         <p class="description">
           Для вашої моделі керування
           @if (auth.currentUser(); as user) {
-            (<strong>{{ user.roleModelName }}</strong>)
+            (<strong>{{ user.roleModelName }}</strong
+            >)
           }
           наразі не ввімкнено жодного модуля. Зверніться до Головного адміна для надання доступу.
         </p>

@@ -241,9 +241,15 @@ export const BELT_DEFINITIONS: readonly BeltDefinition[] = [
   },
 ];
 
+const BELT_RANK_SET: ReadonlySet<string> = new Set(BELT_DEFINITIONS.map((belt) => belt.rank));
+
 const BELT_MAP: ReadonlyMap<BeltRank, BeltDefinition> = new Map(
   BELT_DEFINITIONS.map((belt) => [belt.rank, belt]),
 );
+
+export function isBeltRank(value: unknown): value is BeltRank {
+  return typeof value === 'string' && BELT_RANK_SET.has(value);
+}
 
 export function getBeltDefinition(rank: BeltRank): BeltDefinition {
   return BELT_MAP.get(rank) ?? BELT_DEFINITIONS[0];

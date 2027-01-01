@@ -1,7 +1,8 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 
-import { BeltRank } from '../models/belt.model';
+import { BeltRank, isBeltRank } from '../models/belt.model';
 import { ActionResult, Coach } from '../models/crm.models';
+import { extractErrorMessage } from '../utils/error.util';
 import { AuthService } from './auth.service';
 import { SupabaseService } from './supabase.service';
 
@@ -17,15 +18,15 @@ export interface CoachPayload {
 }
 
 interface CoachRow {
-  id: string;
-  full_name: string;
-  belt_rank: BeltRank;
-  experience_years: number;
-  specialization: string;
-  bio: string;
-  phone: string;
-  gym_location: string;
-  active: boolean;
+  readonly id: string;
+  readonly full_name: string;
+  readonly belt_rank: BeltRank;
+  readonly experience_years: number;
+  readonly specialization: string;
+  readonly bio: string;
+  readonly phone: string;
+  readonly gym_location: string;
+  readonly active: boolean;
 }
 
 const COACH_COLUMNS =
@@ -41,7 +42,7 @@ function isCoachRow(value: unknown): value is CoachRow {
     'full_name' in value &&
     typeof value.full_name === 'string' &&
     'belt_rank' in value &&
-    typeof value.belt_rank === 'string' &&
+    isBeltRank(value.belt_rank) &&
     'experience_years' in value &&
     typeof value.experience_years === 'number' &&
     'specialization' in value &&
@@ -125,8 +126,8 @@ export class CoachesService {
 
       const rows = Array.isArray(data) ? data.filter(isCoachRow) : [];
       this.coachesSignal.set(sortCoaches(rows.map(mapCoachRow)));
-    } catch (err) {
-      this.errorSignal.set(err instanceof Error ? err.message : 'Не вдалося завантажити тренерів.');
+    } catch (err: unknown) {
+      this.errorSignal.set(extractErrorMessage(err, 'Не вдалося завантажити тренерів.'));
     } finally {
       this.loadingSignal.set(false);
     }
@@ -145,28 +146,32 @@ export class CoachesService {
       return { ok: false, error: 'Стаж має бути від 0 до 60 років.' };
     }
 
-    const { data, error } = await this.supabase.client
-      .from('coaches')
-      .insert({
-        full_name: fullName,
-        belt_rank: payload.beltRank,
-        experience_years: Math.trunc(experienceYears),
-        specialization: payload.specialization.trim(),
-        bio: payload.bio.trim(),
-        phone: payload.phone.trim(),
-        gym_location: payload.gymLocation.trim(),
-        active: payload.active,
-      })
-      .select(COACH_COLUMNS)
-      .single<CoachRow>();
+    try {
+      const { data, error } = await this.supabase.client
+        .from('coaches')
+        .insert({
+          full_name: fullName,
+          belt_rank: payload.beltRank,
+          experience_years: Math.trunc(experienceYears),
+          specialization: payload.specialization.trim(),
+          bio: payload.bio.trim(),
+          phone: payload.phone.trim(),
+          gym_location: payload.gymLocation.trim(),
+          active: payload.active,
+        })
+        .select(COACH_COLUMNS)
+        .single();
 
-    if (error || !data) {
-      return { ok: false, error: error?.message ?? 'Не вдалося додати тренера.' };
+      if (error || !isCoachRow(data)) {
+        return { ok: false, error: error?.message ?? 'Не вдалося додати тренера.' };
+      }
+
+      const created = mapCoachRow(data);
+      this.coachesSignal.update((list) => sortCoaches([...list, created]));
+      return { ok: true };
+    } catch (err: unknown) {
+      return { ok: false, error: extractErrorMessage(err, 'Не вдалося додати тренера.') };
     }
-
-    const created = mapCoachRow(data);
-    this.coachesSignal.update((list) => sortCoaches([...list, created]));
-    return { ok: true };
   }
 
   async updateCoach(coachId: string, payload: CoachPayload): Promise<ActionResult> {
@@ -182,31 +187,35 @@ export class CoachesService {
       return { ok: false, error: 'Стаж має бути від 0 до 60 років.' };
     }
 
-    const { data, error } = await this.supabase.client
-      .from('coaches')
-      .update({
-        full_name: fullName,
-        belt_rank: payload.beltRank,
-        experience_years: Math.trunc(experienceYears),
-        specialization: payload.specialization.trim(),
-        bio: payload.bio.trim(),
-        phone: payload.phone.trim(),
-        gym_location: payload.gymLocation.trim(),
-        active: payload.active,
-      })
-      .eq('id', coachId)
-      .select(COACH_COLUMNS)
-      .single<CoachRow>();
+    try {
+      const { data, error } = await this.supabase.client
+        .from('coaches')
+        .update({
+          full_name: fullName,
+          belt_rank: payload.beltRank,
+          experience_years: Math.trunc(experienceYears),
+          specialization: payload.specialization.trim(),
+          bio: payload.bio.trim(),
+          phone: payload.phone.trim(),
+          gym_location: payload.gymLocation.trim(),
+          active: payload.active,
+        })
+        .eq('id', coachId)
+        .select(COACH_COLUMNS)
+        .single();
 
-    if (error || !data) {
-      return { ok: false, error: error?.message ?? 'Не вдалося оновити дані тренера.' };
+      if (error || !isCoachRow(data)) {
+        return { ok: false, error: error?.message ?? 'Не вдалося оновити дані тренера.' };
+      }
+
+      const updated = mapCoachRow(data);
+      this.coachesSignal.update((list) =>
+        sortCoaches(list.map((item) => (item.id === coachId ? updated : item))),
+      );
+      return { ok: true };
+    } catch (err: unknown) {
+      return { ok: false, error: extractErrorMessage(err, 'Не вдалося оновити дані тренера.') };
     }
-
-    const updated = mapCoachRow(data);
-    this.coachesSignal.update((list) =>
-      sortCoaches(list.map((item) => (item.id === coachId ? updated : item))),
-    );
-    return { ok: true };
   }
 
   async deleteCoach(coachId: string): Promise<ActionResult> {
@@ -214,16 +223,17 @@ export class CoachesService {
       return { ok: false, error: 'Видаляти тренерів може лише Головний адмін.' };
     }
 
-    const { error } = await this.supabase.client
-      .from('coaches')
-      .delete()
-      .eq('id', coachId);
+    try {
+      const { error } = await this.supabase.client.from('coaches').delete().eq('id', coachId);
 
-    if (error) {
-      return { ok: false, error: error.message };
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+
+      this.coachesSignal.update((list) => list.filter((item) => item.id !== coachId));
+      return { ok: true };
+    } catch (err: unknown) {
+      return { ok: false, error: extractErrorMessage(err, 'Не вдалося видалити тренера.') };
     }
-
-    this.coachesSignal.update((list) => list.filter((item) => item.id !== coachId));
-    return { ok: true };
   }
 }

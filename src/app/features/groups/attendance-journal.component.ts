@@ -63,7 +63,8 @@ interface MatrixAthleteRow {
           >
             @for (group of visibleGroups(); track group.id) {
               <mat-option [value]="group.id">
-                {{ group.name }}{{ group.active ? '' : ' (архів)' }}{{ isAssigned(group) ? ' — моя' : '' }}
+                {{ group.name }}{{ group.active ? '' : ' (архів)'
+                }}{{ isAssigned(group) ? ' — моя' : '' }}
               </mat-option>
             }
           </mat-select>
@@ -116,24 +117,21 @@ interface MatrixAthleteRow {
         }
       </div>
 
-      @if (!selectedGroup()) {
-        <div class="surface-card empty-state">
-          <mat-icon aria-hidden="true">group_work</mat-icon>
-          <span>Немає доступних навчальних груп для відображення.</span>
-        </div>
-      } @else {
+      @if (selectedGroup(); as group) {
         @if (!canEdit()) {
           <div class="role-notice role-notice-warn" role="status">
             <mat-icon aria-hidden="true">lock</mat-icon>
             <span class="notice-text">
-              @if (!selectedGroup()!.active) {
+              @if (!group.active) {
                 Група знаходиться в архіві — табель доступний лише для перегляду.
               } @else if (isBlockedByMonthRestriction()) {
-                Проставляти присутність дозволено лише за поточний місяць ({{ currentMonthLabel }}). Інші місяці доступні лише для перегляду.
+                Проставляти присутність дозволено лише за поточний місяць ({{ currentMonthLabel }}).
+                Інші місяці доступні лише для перегляду.
               } @else if (!auth.activePermissions().groups.markAttendance && !auth.isHeadAdmin()) {
                 Ваша модель керування дозволяє лише перегляд журналу присутності.
               } @else {
-                Ви не закріплені за цією групою. Відмічати присутність можуть лише закріплені тренери або Головний адмін.
+                Ви не закріплені за цією групою. Відмічати присутність можуть лише закріплені
+                тренери або Головний адмін.
               }
             </span>
             @if (isBlockedByMonthRestriction()) {
@@ -158,7 +156,8 @@ interface MatrixAthleteRow {
             </div>
             @if (canEdit()) {
               <span class="cell-secondary">
-                Зміни зберігаються автоматично. Клік на номер тренування відмічає або знімає всю групу.
+                Зміни зберігаються автоматично. Клік на номер тренування відмічає або знімає всю
+                групу.
               </span>
             }
           </div>
@@ -170,7 +169,10 @@ interface MatrixAthleteRow {
             </div>
           } @else {
             <div class="matrix-wrapper">
-              <table class="attendance-matrix" [attr.aria-label]="'Табель присутності: ' + selectedGroup()!.name">
+              <table
+                class="attendance-matrix"
+                [attr.aria-label]="'Табель присутності: ' + group.name"
+              >
                 <thead>
                   <tr>
                     <th class="col-num sticky-col-1" scope="col">№</th>
@@ -234,7 +236,11 @@ interface MatrixAthleteRow {
                           [value]="row.resolvedAmount"
                           [disabled]="!canEditAmounts()"
                           (change)="onAmountChange(row.athleteId, $event)"
-                          [title]="row.hasManualAmount ? 'Ручна сума (очистіть поле для авторозрахунку)' : 'Розраховано автоматично за тарифом'"
+                          [title]="
+                            row.hasManualAmount
+                              ? 'Ручна сума (очистіть поле для авторозрахунку)'
+                              : 'Розраховано автоматично за тарифом'
+                          "
                           [attr.aria-label]="'Сума для ' + row.fullName + ' (грн)'"
                         />
                       </td>
@@ -256,6 +262,11 @@ interface MatrixAthleteRow {
             </div>
           }
         </section>
+      } @else {
+        <div class="surface-card empty-state">
+          <mat-icon aria-hidden="true">group_work</mat-icon>
+          <span>Немає доступних навчальних груп для відображення.</span>
+        </div>
       }
     </div>
   `,
@@ -659,8 +670,7 @@ export class AttendanceJournalComponent {
   });
 
   protected readonly conductedSessionsCount = computed(
-    () =>
-      this.monthSessions().filter((session) => session.records.some(isRecordAttended)).length,
+    () => this.monthSessions().filter((session) => session.records.some(isRecordAttended)).length,
   );
 
   protected readonly totalAttendanceCount = computed(() =>

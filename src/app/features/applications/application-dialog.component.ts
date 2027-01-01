@@ -35,7 +35,10 @@ export interface ApplicationDialogData {
         @if (!auth.isHeadAdmin()) {
           <div class="role-notice">
             <mat-icon aria-hidden="true">info</mat-icon>
-            <span>Доступні лише ваші активні спортсмени. Після подачі заявку підтверджує Головний адмін.</span>
+            <span
+              >Доступні лише ваші активні спортсмени. Після подачі заявку підтверджує Головний
+              адмін.</span
+            >
           </div>
         }
 
@@ -92,7 +95,12 @@ export interface ApplicationDialogData {
 
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Коментар</mat-label>
-          <textarea matInput rows="2" formControlName="comment" placeholder="Побажання щодо категорії або допуску"></textarea>
+          <textarea
+            matInput
+            rows="2"
+            formControlName="comment"
+            placeholder="Побажання щодо категорії або допуску"
+          ></textarea>
         </mat-form-field>
       </form>
     </mat-dialog-content>
@@ -101,7 +109,9 @@ export interface ApplicationDialogData {
       <button
         mat-flat-button
         type="button"
-        [disabled]="form.invalid || eligibleAthletes().length === 0 || openCompetitions().length === 0"
+        [disabled]="
+          form.invalid || eligibleAthletes().length === 0 || openCompetitions().length === 0
+        "
         (click)="save()"
       >
         Подати заявку

@@ -155,13 +155,22 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
 
                 <div class="comp-meta-row">
                   <span><strong>Сезон:</strong> {{ comp.season }}</span>
-                  <span><strong>Дедлайн заявок:</strong> {{ comp.registrationDeadline | date: 'dd.MM.yyyy' }}</span>
-                  <span><strong>Результатів внесено:</strong> {{ resultsFor(comp.id).length }}</span>
+                  <span
+                    ><strong>Дедлайн заявок:</strong>
+                    {{ comp.registrationDeadline | date: 'dd.MM.yyyy' }}</span
+                  >
+                  <span
+                    ><strong>Результатів внесено:</strong> {{ resultsFor(comp.id).length }}</span
+                  >
                 </div>
 
                 <div class="comp-actions">
                   @if (comp.status !== 'completed' && auth.canAccessModule('applications')) {
-                    <a mat-stroked-button routerLink="/applications" [queryParams]="{ competitionId: comp.id }">
+                    <a
+                      mat-stroked-button
+                      routerLink="/applications"
+                      [queryParams]="{ competitionId: comp.id }"
+                    >
                       <mat-icon aria-hidden="true">how_to_reg</mat-icon>
                       Подати заявку
                     </a>
@@ -231,7 +240,9 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
                                 mat-icon-button
                                 type="button"
                                 (click)="openEditResult(comp.id, res)"
-                                [attr.aria-label]="'Редагувати результат: ' + athleteName(res.athleteId)"
+                                [attr.aria-label]="
+                                  'Редагувати результат: ' + athleteName(res.athleteId)
+                                "
                               >
                                 <mat-icon aria-hidden="true">edit</mat-icon>
                               </button>
@@ -239,7 +250,9 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
                                 mat-icon-button
                                 type="button"
                                 (click)="deleteResult(res)"
-                                [attr.aria-label]="'Видалити результат: ' + athleteName(res.athleteId)"
+                                [attr.aria-label]="
+                                  'Видалити результат: ' + athleteName(res.athleteId)
+                                "
                               >
                                 <mat-icon aria-hidden="true">delete_outline</mat-icon>
                               </button>

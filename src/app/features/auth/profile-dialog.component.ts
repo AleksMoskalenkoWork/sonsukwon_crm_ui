@@ -17,9 +17,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { AuthService } from '../../core/services/auth.service';
 
-const passwordsMatchValidator: ValidatorFn = (
-  group: AbstractControl,
-): ValidationErrors | null => {
+const passwordsMatchValidator: ValidatorFn = (group: AbstractControl): ValidationErrors | null => {
   const next: unknown = group.get('newPassword')?.value;
   const confirm: unknown = group.get('confirmPassword')?.value;
   if (typeof next !== 'string' || typeof confirm !== 'string' || !next || !confirm) {

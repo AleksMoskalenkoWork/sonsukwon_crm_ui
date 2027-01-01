@@ -39,7 +39,10 @@ export interface CandidateDialogResult {
         @if (!auth.isHeadAdmin()) {
           <div class="role-notice">
             <mat-icon aria-hidden="true">info</mat-icon>
-            <span>Ви можете подати на атестацію власних активних спортсменів. Підтвердження складання та зміну поясу виконує Головний адмін.</span>
+            <span
+              >Ви можете подати на атестацію власних активних спортсменів. Підтвердження складання
+              та зміну поясу виконує Головний адмін.</span
+            >
           </div>
         }
 
@@ -56,7 +59,12 @@ export interface CandidateDialogResult {
 
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Примітка</mat-label>
-          <textarea matInput rows="2" formControlName="notes" placeholder="Готовність по туль, спарингу, теорії"></textarea>
+          <textarea
+            matInput
+            rows="2"
+            formControlName="notes"
+            placeholder="Готовність по туль, спарингу, теорії"
+          ></textarea>
         </mat-form-field>
       </form>
     </mat-dialog-content>

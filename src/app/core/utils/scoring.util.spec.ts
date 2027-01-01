@@ -83,11 +83,51 @@ const competitions: readonly Competition[] = [
 ];
 
 const results: readonly CompetitionResult[] = [
-  { id: 'r1', competitionId: 'comp-1', athleteId: 'ath-1', discipline: 'sparring', placement: 1, categoryAthletesCount: 8, categoryLabel: '' },
-  { id: 'r2', competitionId: 'comp-1', athleteId: 'ath-1', discipline: 'tul', placement: 2, categoryAthletesCount: 6, categoryLabel: '' },
-  { id: 'r3', competitionId: 'comp-2', athleteId: 'ath-1', discipline: 'sparring', placement: 1, categoryAthletesCount: 12, categoryLabel: '' },
-  { id: 'r4', competitionId: 'comp-2', athleteId: 'ath-1', discipline: 'special_technique', placement: 3, categoryAthletesCount: 8, categoryLabel: '' },
-  { id: 'r5', competitionId: 'comp-1', athleteId: 'ath-2', discipline: 'sparring', placement: 1, categoryAthletesCount: 1, categoryLabel: '' },
+  {
+    id: 'r1',
+    competitionId: 'comp-1',
+    athleteId: 'ath-1',
+    discipline: 'sparring',
+    placement: 1,
+    categoryAthletesCount: 8,
+    categoryLabel: '',
+  },
+  {
+    id: 'r2',
+    competitionId: 'comp-1',
+    athleteId: 'ath-1',
+    discipline: 'tul',
+    placement: 2,
+    categoryAthletesCount: 6,
+    categoryLabel: '',
+  },
+  {
+    id: 'r3',
+    competitionId: 'comp-2',
+    athleteId: 'ath-1',
+    discipline: 'sparring',
+    placement: 1,
+    categoryAthletesCount: 12,
+    categoryLabel: '',
+  },
+  {
+    id: 'r4',
+    competitionId: 'comp-2',
+    athleteId: 'ath-1',
+    discipline: 'special_technique',
+    placement: 3,
+    categoryAthletesCount: 8,
+    categoryLabel: '',
+  },
+  {
+    id: 'r5',
+    competitionId: 'comp-1',
+    athleteId: 'ath-2',
+    discipline: 'sparring',
+    placement: 1,
+    categoryAthletesCount: 1,
+    categoryLabel: '',
+  },
 ];
 
 const approvals: readonly SeasonRatingApproval[] = [
@@ -111,7 +151,14 @@ describe('scoring.util', () => {
   });
 
   it('computes distinct competitions count vs total entries', () => {
-    const ratings = computeAthleteRatings(athletes, coaches, competitions, results, approvals, '2026–2027');
+    const ratings = computeAthleteRatings(
+      athletes,
+      coaches,
+      competitions,
+      results,
+      approvals,
+      '2026–2027',
+    );
     const first = ratings.find((row) => row.athlete.id === 'ath-1');
     expect(first?.totalPoints).toBe(9);
     expect(first?.competitionsCount).toBe(2);
@@ -124,7 +171,14 @@ describe('scoring.util', () => {
   });
 
   it('excludes unapproved athletes from season best ranking', () => {
-    const seasonBest = computeSeasonBestRatings(athletes, coaches, competitions, results, approvals, '2026–2027');
+    const seasonBest = computeSeasonBestRatings(
+      athletes,
+      coaches,
+      competitions,
+      results,
+      approvals,
+      '2026–2027',
+    );
     expect(seasonBest.some((row) => row.athlete.id === 'ath-1')).toBe(true);
     expect(seasonBest.some((row) => row.athlete.id === 'ath-2')).toBe(false);
   });
@@ -218,14 +272,78 @@ describe('scoring.util', () => {
       },
     ];
     const tieResults: readonly CompetitionResult[] = [
-      { id: 't1', competitionId: 'comp-1', athleteId: 'ath-1', discipline: 'sparring', placement: 1, categoryAthletesCount: 4, categoryLabel: '' },
-      { id: 't2', competitionId: 'comp-2', athleteId: 'ath-1', discipline: 'sparring', placement: 2, categoryAthletesCount: 4, categoryLabel: '' },
-      { id: 't3', competitionId: 'comp-1', athleteId: 'ath-2', discipline: 'sparring', placement: 1, categoryAthletesCount: 4, categoryLabel: '' },
-      { id: 't4', competitionId: 'comp-2', athleteId: 'ath-2', discipline: 'sparring', placement: 2, categoryAthletesCount: 4, categoryLabel: '' },
-      { id: 't5', competitionId: 'comp-2', athleteId: 'ath-2', discipline: 'tul', placement: 'none', categoryAthletesCount: 4, categoryLabel: '' },
-      { id: 't6', competitionId: 'comp-1', athleteId: 'ath-3', discipline: 'tul', placement: 'none', categoryAthletesCount: 4, categoryLabel: '' },
-      { id: 't7', competitionId: 'comp-2', athleteId: 'ath-3', discipline: 'tul', placement: 'none', categoryAthletesCount: 4, categoryLabel: '' },
-      { id: 't8', competitionId: 'comp-3', athleteId: 'ath-3', discipline: 'tul', placement: 'none', categoryAthletesCount: 4, categoryLabel: '' },
+      {
+        id: 't1',
+        competitionId: 'comp-1',
+        athleteId: 'ath-1',
+        discipline: 'sparring',
+        placement: 1,
+        categoryAthletesCount: 4,
+        categoryLabel: '',
+      },
+      {
+        id: 't2',
+        competitionId: 'comp-2',
+        athleteId: 'ath-1',
+        discipline: 'sparring',
+        placement: 2,
+        categoryAthletesCount: 4,
+        categoryLabel: '',
+      },
+      {
+        id: 't3',
+        competitionId: 'comp-1',
+        athleteId: 'ath-2',
+        discipline: 'sparring',
+        placement: 1,
+        categoryAthletesCount: 4,
+        categoryLabel: '',
+      },
+      {
+        id: 't4',
+        competitionId: 'comp-2',
+        athleteId: 'ath-2',
+        discipline: 'sparring',
+        placement: 2,
+        categoryAthletesCount: 4,
+        categoryLabel: '',
+      },
+      {
+        id: 't5',
+        competitionId: 'comp-2',
+        athleteId: 'ath-2',
+        discipline: 'tul',
+        placement: 'none',
+        categoryAthletesCount: 4,
+        categoryLabel: '',
+      },
+      {
+        id: 't6',
+        competitionId: 'comp-1',
+        athleteId: 'ath-3',
+        discipline: 'tul',
+        placement: 'none',
+        categoryAthletesCount: 4,
+        categoryLabel: '',
+      },
+      {
+        id: 't7',
+        competitionId: 'comp-2',
+        athleteId: 'ath-3',
+        discipline: 'tul',
+        placement: 'none',
+        categoryAthletesCount: 4,
+        categoryLabel: '',
+      },
+      {
+        id: 't8',
+        competitionId: 'comp-3',
+        athleteId: 'ath-3',
+        discipline: 'tul',
+        placement: 'none',
+        categoryAthletesCount: 4,
+        categoryLabel: '',
+      },
     ];
 
     const ratings = computeAthleteRatings(

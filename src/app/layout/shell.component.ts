@@ -44,7 +44,12 @@ const ALL_NAV_ITEMS: readonly NavItem[] = [
     icon: 'assignment',
     badge: 'pendingApps',
   },
-  { moduleId: 'attestations', label: 'Атестація', route: '/attestations', icon: 'workspace_premium' },
+  {
+    moduleId: 'attestations',
+    label: 'Атестація',
+    route: '/attestations',
+    icon: 'workspace_premium',
+  },
   { moduleId: 'ratings', label: 'Рейтинг змагань', route: '/ratings', icon: 'leaderboard' },
   {
     moduleId: 'season_best',
@@ -117,8 +122,7 @@ export class ShellComponent {
     }
     const perms = this.auth.activePermissions();
     const enabled = getShortEnabledModules(perms);
-    const modulesText =
-      enabled.length > 0 ? enabled.join(', ') : 'немає увімкнених модулів';
+    const modulesText = enabled.length > 0 ? enabled.join(', ') : 'немає увімкнених модулів';
     const notes: string[] = [];
     if (perms.groups.enabled) {
       notes.push(perms.groups.groupsScope === 'own' ? 'тільки свої групи' : 'усі групи');

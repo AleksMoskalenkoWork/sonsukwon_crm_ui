@@ -9,15 +9,13 @@ export const routes: Routes = [
     path: 'login',
     title: 'Вхід — Sonsukwon ITF CRM',
     canActivate: [guestGuard],
-    loadComponent: () =>
-      import('./features/auth/login.component').then((m) => m.LoginComponent),
+    loadComponent: () => import('./features/auth/login.component').then((m) => m.LoginComponent),
   },
   {
     path: '',
     canActivate: [authGuard],
     canActivateChild: [authGuard],
-    loadComponent: () =>
-      import('./layout/shell.component').then((m) => m.ShellComponent),
+    loadComponent: () => import('./layout/shell.component').then((m) => m.ShellComponent),
     children: [
       {
         path: '',
@@ -100,9 +98,7 @@ export const routes: Routes = [
         data: { module: 'season_best' },
         canActivate: [moduleAccessGuard],
         loadComponent: () =>
-          import('./features/season-best/season-best.component').then(
-            (m) => m.SeasonBestComponent,
-          ),
+          import('./features/season-best/season-best.component').then((m) => m.SeasonBestComponent),
       },
       {
         path: 'management',
@@ -110,9 +106,7 @@ export const routes: Routes = [
         data: { module: 'management' },
         canActivate: [moduleAccessGuard],
         loadComponent: () =>
-          import('./features/management/management.component').then(
-            (m) => m.ManagementComponent,
-          ),
+          import('./features/management/management.component').then((m) => m.ManagementComponent),
       },
       {
         path: 'no-access',

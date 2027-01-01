@@ -31,9 +31,7 @@ export async function assertNoAxeViolations(page: Page, contextLabel: string): P
   await page.evaluate(async () => {
     await document.fonts.ready;
     const animations = document.getAnimations();
-    await Promise.all(
-      animations.map((animation) => animation.finished.catch(() => undefined)),
-    );
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));
   });
 
   const results = await new AxeBuilder({ page })

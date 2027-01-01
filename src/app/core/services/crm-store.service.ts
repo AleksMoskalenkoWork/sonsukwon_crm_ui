@@ -24,11 +24,7 @@ import {
 import { ALL_SEASONS } from '../utils/scoring.util';
 import { AuthService } from './auth.service';
 import { CoachPayload, CoachesService } from './coaches.service';
-import {
-  RbacStoreService,
-  RoleModelPayload,
-  UserAccountPayload,
-} from './rbac-store.service';
+import { RbacStoreService, RoleModelPayload, UserAccountPayload } from './rbac-store.service';
 
 export type { CoachPayload } from './coaches.service';
 
@@ -404,9 +400,7 @@ export class CrmStoreService {
       seasons: state.seasons.includes(payload.season)
         ? state.seasons
         : [payload.season, ...state.seasons],
-      competitions: state.competitions.map((item) =>
-        item.id === competitionId ? updated : item,
-      ),
+      competitions: state.competitions.map((item) => (item.id === competitionId ? updated : item)),
     }));
     return { ok: true };
   }
@@ -903,8 +897,7 @@ export class CrmStoreService {
     if (!this.auth.canMarkAttendanceForGroup(group)) {
       return {
         ok: false,
-        error:
-          'Відмічати присутність можуть лише користувачі з відповідними правами доступу.',
+        error: 'Відмічати присутність можуть лише користувачі з відповідними правами доступу.',
       };
     }
     if (!/^\d{4}-\d{2}$/.test(month)) {
@@ -1020,8 +1013,7 @@ export class CrmStoreService {
     if (!this.auth.canMarkAttendanceForGroup(group)) {
       return {
         ok: false,
-        error:
-          'Відмічати присутність можуть лише користувачі з відповідними правами доступу.',
+        error: 'Відмічати присутність можуть лише користувачі з відповідними правами доступу.',
       };
     }
     if (!/^\d{4}-\d{2}$/.test(month)) {
@@ -1148,9 +1140,7 @@ export class CrmStoreService {
     this.updateState((state) => ({
       ...state,
       attendanceSessions: state.attendanceSessions.map((session) =>
-        session.groupId === groupId &&
-        session.month === month &&
-        session.slotNumber === slotNumber
+        session.groupId === groupId && session.month === month && session.slotNumber === slotNumber
           ? { ...session, date: date.trim(), updatedAt: new Date().toISOString() }
           : session,
       ),
@@ -1222,8 +1212,7 @@ export class CrmStoreService {
     if (!this.auth.canMarkAttendanceForGroup(group)) {
       return {
         ok: false,
-        error:
-          'Відмічати присутність можуть лише закріплені за групою тренери або Головний адмін.',
+        error: 'Відмічати присутність можуть лише закріплені за групою тренери або Головний адмін.',
       };
     }
     const date = payload.date.trim();

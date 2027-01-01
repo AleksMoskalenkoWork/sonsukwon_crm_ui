@@ -32,7 +32,11 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
     <div class="page-container">
       <app-page-header
         title="Кращий спортсмен сезону"
-        [subtitle]="'Окремий залік сезону ' + store.selectedSeason() + ' — участь лише після підтвердження Головним адміном'"
+        [subtitle]="
+          'Окремий залік сезону ' +
+          store.selectedSeason() +
+          ' — участь лише після підтвердження Головним адміном'
+        "
       />
 
       <section class="surface-card scoring-legend" aria-label="Правила підрахунку балів">
@@ -70,14 +74,23 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
             @if (seasonBestRows().length === 0) {
               <div class="empty-state">
                 <mat-icon aria-hidden="true">emoji_events</mat-icon>
-                <span>Ще жоден спортсмен не підтверджений для участі в рейтингу сезону {{ store.selectedSeason() }}.</span>
+                <span
+                  >Ще жоден спортсмен не підтверджений для участі в рейтингу сезону
+                  {{ store.selectedSeason() }}.</span
+                >
               </div>
             } @else {
               <div class="podium-grid">
                 @for (row of podiumRows(); track row.athlete.id; let i = $index) {
-                  <mat-card class="podium-card" [class]="'podium-card podium-' + (i + 1)" appearance="outlined">
+                  <mat-card
+                    class="podium-card"
+                    [class]="'podium-card podium-' + (i + 1)"
+                    appearance="outlined"
+                  >
                     <div class="podium-top">
-                      <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{ i + 1 }}</span>
+                      <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{
+                        i + 1
+                      }}</span>
                       <span class="podium-label">
                         {{ i === 0 ? 'Лідер сезону' : i === 1 ? '2 місце' : '3 місце' }}
                       </span>
@@ -100,7 +113,9 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
                   <ng-container matColumnDef="rank">
                     <th mat-header-cell *matHeaderCellDef>#</th>
                     <td mat-cell *matCellDef="let row; let i = index">
-                      <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{ i + 1 }}</span>
+                      <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{
+                        i + 1
+                      }}</span>
                     </td>
                   </ng-container>
 
@@ -169,12 +184,18 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
             @if (!auth.canApproveSeasonRating()) {
               <div class="role-notice role-notice-warn">
                 <mat-icon aria-hidden="true">lock</mat-icon>
-                <span>Підтверджувати або знімати спортсменів із рейтингу «Кращий спортсмен сезону» може лише Головний адмін.</span>
+                <span
+                  >Підтверджувати або знімати спортсменів із рейтингу «Кращий спортсмен сезону» може
+                  лише Головний адмін.</span
+                >
               </div>
             } @else {
               <div class="role-notice">
                 <mat-icon aria-hidden="true">verified_user</mat-icon>
-                <span>Увімкніть перемикач, щоб допустити спортсмена до участі у заліку «Кращий спортсмен сезону {{ store.selectedSeason() }}».</span>
+                <span
+                  >Увімкніть перемикач, щоб допустити спортсмена до участі у заліку «Кращий
+                  спортсмен сезону {{ store.selectedSeason() }}».</span
+                >
               </div>
             }
 
@@ -227,7 +248,9 @@ import { PageHeaderComponent } from '../../shared/components/page-header/page-he
                         <mat-slide-toggle
                           [checked]="row.isApprovedForSeason"
                           [attr.aria-label]="'Допуск до рейтингу сезону: ' + row.athlete.fullName"
-                          (change)="toggleApproval(row.athlete.id, row.athlete.fullName, $event.checked)"
+                          (change)="
+                            toggleApproval(row.athlete.id, row.athlete.fullName, $event.checked)
+                          "
                         >
                           {{ row.isApprovedForSeason ? 'Підтверджено' : 'Не підтверджено' }}
                         </mat-slide-toggle>

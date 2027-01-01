@@ -243,7 +243,10 @@ export function getDisciplineLabel(discipline: CompetitionDiscipline): string {
   }
 }
 
-export const ALL_DISCIPLINES: readonly { readonly value: CompetitionDiscipline; readonly label: string }[] = [
+export const ALL_DISCIPLINES: readonly {
+  readonly value: CompetitionDiscipline;
+  readonly label: string;
+}[] = [
   { value: 'tul', label: 'Туль' },
   { value: 'sparring', label: 'Спаринг' },
   { value: 'special_technique', label: 'Спецтехніка' },
@@ -305,7 +308,10 @@ export function getAttestationOutcomeLabel(outcome: AttestationOutcome): string 
   }
 }
 
-export function getPlacementLabel(placement: CompetitionPlacement, categoryAthletesCount: number): string {
+export function getPlacementLabel(
+  placement: CompetitionPlacement,
+  categoryAthletesCount: number,
+): string {
   if (placement === 1) {
     return categoryAthletesCount >= 2 ? '1 місце (≥2 уч.)' : '1 місце (1 уч.)';
   }

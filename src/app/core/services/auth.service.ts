@@ -18,6 +18,7 @@ import {
   SEASON_MODULES,
 } from '../models/rbac.model';
 import { formatIsoMonthLocal } from '../utils/attendance.util';
+import { extractErrorMessage } from '../utils/error.util';
 import { RbacStoreService } from './rbac-store.service';
 import { SupabaseService } from './supabase.service';
 
@@ -38,14 +39,38 @@ export interface UpdateProfilePayload {
 }
 
 interface UserProfileRow {
-  id: string;
-  email: string;
-  full_name: string;
-  title: string;
-  is_head_admin: boolean;
-  coach_id: string | null;
-  role_model_id: string | null;
-  active: boolean;
+  readonly id: string;
+  readonly email: string;
+  readonly full_name: string;
+  readonly title: string;
+  readonly is_head_admin: boolean;
+  readonly coach_id: string | null;
+  readonly role_model_id: string | null;
+  readonly active: boolean;
+}
+
+function isUserProfileRow(value: unknown): value is UserProfileRow {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  return (
+    'id' in value &&
+    typeof value.id === 'string' &&
+    'email' in value &&
+    typeof value.email === 'string' &&
+    'full_name' in value &&
+    typeof value.full_name === 'string' &&
+    'title' in value &&
+    typeof value.title === 'string' &&
+    'is_head_admin' in value &&
+    typeof value.is_head_admin === 'boolean' &&
+    'coach_id' in value &&
+    (typeof value.coach_id === 'string' || value.coach_id === null) &&
+    'role_model_id' in value &&
+    (typeof value.role_model_id === 'string' || value.role_model_id === null) &&
+    'active' in value &&
+    typeof value.active === 'boolean'
+  );
 }
 
 function mapProfileRow(row: UserProfileRow): UserProfile {
@@ -85,9 +110,7 @@ export class AuthService {
     if (!profile || profile.isHeadAdmin || !profile.roleModelId) {
       return null;
     }
-    return (
-      this.rbacStore.roleModels().find((model) => model.id === profile.roleModelId) ?? null
-    );
+    return this.rbacStore.roleModels().find((model) => model.id === profile.roleModelId) ?? null;
   });
 
   readonly activePermissions = computed<RoleModulePermissions>(() => {
@@ -157,26 +180,34 @@ export class AuthService {
 
   async login(email: string, password: string): Promise<ActionResult> {
     const normalizedEmail = email.trim().toLowerCase();
-    const { data, error } = await this.supabase.signInWithPassword(normalizedEmail, password);
-    if (error || !data.user) {
-      return { ok: false, error: 'Невірний email або пароль.' };
-    }
+    try {
+      const { data, error } = await this.supabase.signInWithPassword(normalizedEmail, password);
+      if (error || !data.user) {
+        return { ok: false, error: 'Невірний email або пароль.' };
+      }
 
-    const profile = await this.fetchProfile(data.user.id);
-    if (!profile || !profile.active) {
-      await this.supabase.signOut();
-      this.profileSignal.set(null);
-      return { ok: false, error: 'Обліковий запис не знайдено або деактивовано.' };
-    }
+      const profile = await this.fetchProfile(data.user.id);
+      if (!profile || !profile.active) {
+        await this.supabase.signOut();
+        this.profileSignal.set(null);
+        return { ok: false, error: 'Обліковий запис не знайдено або деактивовано.' };
+      }
 
-    this.profileSignal.set(profile);
-    this.initializedSignal.set(true);
-    return { ok: true };
+      this.profileSignal.set(profile);
+      this.initializedSignal.set(true);
+      return { ok: true };
+    } catch (err: unknown) {
+      return { ok: false, error: extractErrorMessage(err, 'Не вдалося виконати вхід.') };
+    }
   }
 
   async logout(): Promise<void> {
     this.profileSignal.set(null);
-    await this.supabase.signOut();
+    try {
+      await this.supabase.signOut();
+    } catch {
+      // Local profile state is already cleared so user exits cleanly.
+    }
   }
 
   async updateProfile(payload: UpdateProfilePayload): Promise<ActionResult> {
@@ -190,26 +221,30 @@ export class AuthService {
       return { ok: false, error: 'Вкажіть ПІБ (щонайменше 2 символи).' };
     }
 
-    const { data, error } = await this.supabase.client
-      .from('user_profiles')
-      .update({ full_name: fullName, title })
-      .eq('id', account.id)
-      .select('id, email, full_name, title, is_head_admin, coach_id, role_model_id, active')
-      .single<UserProfileRow>();
-
-    if (error || !data) {
-      return { ok: false, error: error?.message ?? 'Не вдалося оновити профіль.' };
-    }
-
-    this.profileSignal.set(mapProfileRow(data));
-
     try {
-      await this.supabase.updateUser({ data: { full_name: fullName, title } });
-    } catch {
-      // Metadata sync is best-effort; profile table is already updated.
-    }
+      const { data, error } = await this.supabase.client
+        .from('user_profiles')
+        .update({ full_name: fullName, title })
+        .eq('id', account.id)
+        .select('id, email, full_name, title, is_head_admin, coach_id, role_model_id, active')
+        .single();
 
-    return { ok: true };
+      if (error || !isUserProfileRow(data)) {
+        return { ok: false, error: error?.message ?? 'Не вдалося оновити профіль.' };
+      }
+
+      this.profileSignal.set(mapProfileRow(data));
+
+      try {
+        await this.supabase.updateUser({ data: { full_name: fullName, title } });
+      } catch {
+        // Metadata sync is best-effort; profile table is already updated.
+      }
+
+      return { ok: true };
+    } catch (err: unknown) {
+      return { ok: false, error: extractErrorMessage(err, 'Не вдалося оновити профіль.') };
+    }
   }
 
   async updatePassword(newPassword: string): Promise<ActionResult> {
@@ -220,12 +255,16 @@ export class AuthService {
       return { ok: false, error: 'Пароль має містити щонайменше 6 символів.' };
     }
 
-    const { error } = await this.supabase.updateUser({ password: newPassword });
-    if (error) {
-      return { ok: false, error: error.message };
-    }
+    try {
+      const { error } = await this.supabase.updateUser({ password: newPassword });
+      if (error) {
+        return { ok: false, error: error.message };
+      }
 
-    return { ok: true };
+      return { ok: true };
+    } catch (err: unknown) {
+      return { ok: false, error: extractErrorMessage(err, 'Не вдалося змінити пароль.') };
+    }
   }
 
   private async loadInitialSession(): Promise<void> {
@@ -259,16 +298,20 @@ export class AuthService {
   }
 
   private async fetchProfile(userId: string): Promise<UserProfile | null> {
-    const { data, error } = await this.supabase.client
-      .from('user_profiles')
-      .select('id, email, full_name, title, is_head_admin, coach_id, role_model_id, active')
-      .eq('id', userId)
-      .maybeSingle<UserProfileRow>();
+    try {
+      const { data, error } = await this.supabase.client
+        .from('user_profiles')
+        .select('id, email, full_name, title, is_head_admin, coach_id, role_model_id, active')
+        .eq('id', userId)
+        .maybeSingle();
 
-    if (error || !data) {
+      if (error || !isUserProfileRow(data)) {
+        return null;
+      }
+      return mapProfileRow(data);
+    } catch {
       return null;
     }
-    return mapProfileRow(data);
   }
 
   // --- Module-level access ---
@@ -736,9 +779,7 @@ export class AuthService {
     athlete: Athlete,
     month: string,
   ): boolean {
-    return (
-      this.canMarkAttendanceForGroup(group, month) && this.canViewAthleteInGroup(athlete)
-    );
+    return this.canMarkAttendanceForGroup(group, month) && this.canViewAthleteInGroup(athlete);
   }
 
   canEditAttendanceAmounts(group: TrainingGroup, month?: string): boolean {

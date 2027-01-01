@@ -115,12 +115,15 @@ export interface AthleteDialogData {
 
         <mat-form-field appearance="outline" class="full-width">
           <mat-label>Примітки</mat-label>
-          <textarea matInput rows="2" formControlName="notes" placeholder="Група, особливості, допуски"></textarea>
+          <textarea
+            matInput
+            rows="2"
+            formControlName="notes"
+            placeholder="Група, особливості, допуски"
+          ></textarea>
         </mat-form-field>
 
-        <mat-slide-toggle formControlName="active">
-          Активний член клубу
-        </mat-slide-toggle>
+        <mat-slide-toggle formControlName="active"> Активний член клубу </mat-slide-toggle>
       </form>
     </mat-dialog-content>
     <mat-dialog-actions align="end">

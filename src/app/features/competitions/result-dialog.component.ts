@@ -62,7 +62,9 @@ const placementCapacityValidator: ValidatorFn = (
     MatIconModule,
   ],
   template: `
-    <h2 mat-dialog-title>{{ data.result ? 'Редагувати результат' : 'Додати результат турніру' }}</h2>
+    <h2 mat-dialog-title>
+      {{ data.result ? 'Редагувати результат' : 'Додати результат турніру' }}
+    </h2>
     <mat-dialog-content>
       <form [formGroup]="form" class="dialog-form" (ngSubmit)="save()">
         <mat-form-field appearance="outline" class="full-width">
@@ -111,7 +113,10 @@ const placementCapacityValidator: ValidatorFn = (
             <mat-label>Спортсменів у категорії</mat-label>
             <input matInput type="number" min="1" formControlName="categoryAthletesCount" />
             <mat-hint>Якщо 1 місце та 1 спортсмен → 1,5 б.</mat-hint>
-            @if (form.controls.categoryAthletesCount.hasError('required') || form.controls.categoryAthletesCount.hasError('min')) {
+            @if (
+              form.controls.categoryAthletesCount.hasError('required') ||
+              form.controls.categoryAthletesCount.hasError('min')
+            ) {
               <mat-error>Щонайменше 1 спортсмен</mat-error>
             }
           </mat-form-field>
@@ -121,15 +126,17 @@ const placementCapacityValidator: ValidatorFn = (
           <div class="role-notice role-notice-warn" role="alert">
             <mat-icon aria-hidden="true">error_outline</mat-icon>
             <span>
-              Для {{ form.getError('placementExceedsCount') }}-го місця у категорії має бути щонайменше
-              {{ form.getError('placementExceedsCount') }} спортсмени.
+              Для {{ form.getError('placementExceedsCount') }}-го місця у категорії має бути
+              щонайменше {{ form.getError('placementExceedsCount') }} спортсмени.
             </span>
           </div>
         }
 
         <div class="points-preview">
           <mat-icon aria-hidden="true">calculate</mat-icon>
-          <span>Нараховується балів: <strong>{{ previewPoints() }} б.</strong></span>
+          <span
+            >Нараховується балів: <strong>{{ previewPoints() }} б.</strong></span
+          >
         </div>
       </form>
     </mat-dialog-content>

@@ -12,14 +12,14 @@ import {
 import { SupabaseService } from './supabase.service';
 
 interface MockProfileRow {
-  id: string;
-  email: string;
-  full_name: string;
-  title: string;
-  is_head_admin: boolean;
-  coach_id: string | null;
-  role_model_id: string | null;
-  active: boolean;
+  readonly id: string;
+  readonly email: string;
+  readonly full_name: string;
+  readonly title: string;
+  readonly is_head_admin: boolean;
+  readonly coach_id: string | null;
+  readonly role_model_id: string | null;
+  readonly active: boolean;
 }
 
 describe('AuthService', () => {
@@ -34,10 +34,12 @@ describe('AuthService', () => {
   const makeMockSupabase = () => ({
     client: {
       auth: {
-        onAuthStateChange: vi.fn((cb: (event: string, session: { user: { id: string } } | null) => void) => {
-          authChangeCb = cb;
-          return { data: { subscription: { unsubscribe: vi.fn() } } };
-        }),
+        onAuthStateChange: vi.fn(
+          (cb: (event: string, session: { user: { id: string } } | null) => void) => {
+            authChangeCb = cb;
+            return { data: { subscription: { unsubscribe: vi.fn() } } };
+          },
+        ),
       },
       from: vi.fn(() => ({
         select: vi.fn(() => ({
@@ -247,11 +249,15 @@ describe('AuthService', () => {
     expect(auth.canEditAttendanceAmounts(ownGroup, currentMonth)).toBe(false);
 
     // Updating role model to senior coach updates access reactively
-    const defaultModel = rbacStore.getRoleModelById(DEFAULT_COACH_ROLE_MODEL_ID)!;
+    const defaultModel = rbacStore.getRoleModelById(DEFAULT_COACH_ROLE_MODEL_ID);
+    const seniorModel = rbacStore.getRoleModelById(SENIOR_COACH_ROLE_MODEL_ID);
+    if (!defaultModel || !seniorModel) {
+      throw new Error('Default role models must exist.');
+    }
     rbacStore.updateRoleModel(defaultModel.id, {
       name: defaultModel.name,
       description: defaultModel.description,
-      permissions: rbacStore.getRoleModelById(SENIOR_COACH_ROLE_MODEL_ID)!.permissions,
+      permissions: seniorModel.permissions,
     });
     expect(auth.canViewAttendanceReport()).toBe(true);
     expect(auth.isAttendanceRestrictedToCurrentMonth()).toBe(false);

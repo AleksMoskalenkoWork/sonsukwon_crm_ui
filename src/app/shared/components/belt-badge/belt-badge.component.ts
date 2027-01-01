@@ -6,12 +6,7 @@ import { BeltRank, getBeltDefinition } from '../../../core/models/belt.model';
   selector: 'app-belt-badge',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <span
-      class="belt-badge"
-      role="img"
-      [attr.aria-label]="ariaLabel()"
-      [attr.title]="ariaLabel()"
-    >
+    <span class="belt-badge" role="img" [attr.aria-label]="ariaLabel()" [attr.title]="ariaLabel()">
       <span
         class="belt-visual"
         [style.background-color]="belt().primaryColor"

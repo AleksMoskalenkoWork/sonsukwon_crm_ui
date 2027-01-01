@@ -192,9 +192,7 @@ export function filterAttendanceSessions(
     });
 }
 
-function makeManualAmountMap(
-  monthlyAmounts: readonly MonthlyAthleteAmount[],
-): Map<string, number> {
+function makeManualAmountMap(monthlyAmounts: readonly MonthlyAthleteAmount[]): Map<string, number> {
   const map = new Map<string, number>();
   for (const item of monthlyAmounts) {
     map.set(`${item.groupId}|${item.month}|${item.athleteId}`, item.amount);
@@ -281,8 +279,10 @@ export function computeOverallAttendanceSummary(
 
   const groupMap = new Map(groups.map((g) => [g.id, g]));
   const manualMap = makeManualAmountMap(monthlyAmounts);
-  const { recordsBySession, groupMonthCounts, groupMonthAthletes } =
-    buildMatrixRecordsForSessions(groups, conducted);
+  const { recordsBySession, groupMonthCounts, groupMonthAthletes } = buildMatrixRecordsForSessions(
+    groups,
+    conducted,
+  );
 
   const allRecords: AttendanceRecord[] = [];
   for (const session of conducted) {
@@ -321,8 +321,10 @@ export function computeGroupAttendanceReport(
   const coachNameMap = new Map(coaches.map((coach) => [coach.id, coach.fullName]));
   const conducted = sessions.filter(isConductedSession);
   const manualMap = makeManualAmountMap(monthlyAmounts);
-  const { recordsBySession, groupMonthCounts, groupMonthAthletes } =
-    buildMatrixRecordsForSessions(groups, conducted);
+  const { recordsBySession, groupMonthCounts, groupMonthAthletes } = buildMatrixRecordsForSessions(
+    groups,
+    conducted,
+  );
 
   return groups
     .map((group) => {
@@ -426,8 +428,10 @@ export function computeAthleteAttendanceReport(
   const groupMap = new Map(groups.map((group) => [group.id, group]));
   const conducted = sessions.filter(isConductedSession);
   const manualMap = makeManualAmountMap(monthlyAmounts);
-  const { recordsBySession, groupMonthCounts, groupMonthAthletes } =
-    buildMatrixRecordsForSessions(groups, conducted);
+  const { recordsBySession, groupMonthCounts, groupMonthAthletes } = buildMatrixRecordsForSessions(
+    groups,
+    conducted,
+  );
 
   const recordsByAthlete = new Map<string, AttendanceRecord[]>();
   const sessionsByAthlete = new Map<string, Set<string>>();

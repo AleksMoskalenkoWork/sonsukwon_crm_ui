@@ -9,14 +9,21 @@ import { DEFAULT_COACH_ROLE_MODEL_ID } from './core/services/rbac-store.service'
 import { SupabaseService } from './core/services/supabase.service';
 
 interface MockProfileRow {
-  id: string;
-  email: string;
-  full_name: string;
-  title: string;
-  is_head_admin: boolean;
-  coach_id: string | null;
-  role_model_id: string | null;
-  active: boolean;
+  readonly id: string;
+  readonly email: string;
+  readonly full_name: string;
+  readonly title: string;
+  readonly is_head_admin: boolean;
+  readonly coach_id: string | null;
+  readonly role_model_id: string | null;
+  readonly active: boolean;
+}
+
+function requireHtmlElement(el: unknown): HTMLElement {
+  if (!(el instanceof HTMLElement)) {
+    throw new Error('Expected nativeElement to be an HTMLElement.');
+  }
+  return el;
 }
 
 describe('App', () => {
@@ -58,10 +65,7 @@ describe('App', () => {
 
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [
-        provideRouter(routes),
-        { provide: SupabaseService, useValue: mockSupabase },
-      ],
+      providers: [provideRouter(routes), { provide: SupabaseService, useValue: mockSupabase }],
     }).compileComponents();
   });
 
@@ -102,7 +106,7 @@ describe('App', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const compiled = fixture.nativeElement as HTMLElement;
+    const compiled = requireHtmlElement(fixture.nativeElement);
     expect(compiled.querySelector('mat-sidenav')).not.toBeNull();
     expect(compiled.textContent).toContain('Сонсуквон');
     expect(compiled.textContent).toContain('Тренери');
@@ -134,7 +138,7 @@ describe('App', () => {
     expect(router.url).toBe('/groups');
 
     const navLinks = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('mat-nav-list a .nav-label'),
+      requireHtmlElement(fixture.nativeElement).querySelectorAll('mat-nav-list a .nav-label'),
     ).map((el) => el.textContent?.trim());
     expect(navLinks).toEqual(['Групи']);
   });

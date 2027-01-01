@@ -286,7 +286,10 @@ export class RbacStoreService {
     return account;
   }
 
-  updateUserAccount(accountId: string, payload: Partial<UserAccountPayload>): UserAccount | undefined {
+  updateUserAccount(
+    accountId: string,
+    payload: Partial<UserAccountPayload>,
+  ): UserAccount | undefined {
     const existing = this.getUserAccountById(accountId);
     if (!existing || existing.isHeadAdmin) {
       return undefined;
@@ -311,9 +314,7 @@ export class RbacStoreService {
   deleteUserAccount(accountId: string): void {
     this.updateState((state) => ({
       ...state,
-      userAccounts: state.userAccounts.filter(
-        (item) => item.id !== accountId || item.isHeadAdmin,
-      ),
+      userAccounts: state.userAccounts.filter((item) => item.id !== accountId || item.isHeadAdmin),
     }));
   }
 

@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -48,7 +56,9 @@ type StatusFilter = 'all' | 'active' | 'inactive';
     <div class="page-container">
       <app-page-header
         title="Тренери клубу"
-        [subtitle]="'Загальний перелік, профілі та рейтинг тренерів · Сезон ' + store.selectedSeason()"
+        [subtitle]="
+          'Загальний перелік, профілі та рейтинг тренерів · Сезон ' + store.selectedSeason()
+        "
       >
         <button
           mat-stroked-button
@@ -96,12 +106,11 @@ type StatusFilter = 'all' | 'active' | 'inactive';
 
               <mat-form-field appearance="outline" class="status-field" subscriptSizing="dynamic">
                 <mat-label>Статус</mat-label>
-                <mat-select
-                  [value]="statusFilter()"
-                  (valueChange)="statusFilter.set($event)"
-                >
+                <mat-select [value]="statusFilter()" (valueChange)="statusFilter.set($event)">
                   <mat-option value="all">Усі ({{ coachesService.coaches().length }})</mat-option>
-                  <mat-option value="active">Активні ({{ coachesService.activeCoaches().length }})</mat-option>
+                  <mat-option value="active"
+                    >Активні ({{ coachesService.activeCoaches().length }})</mat-option
+                  >
                   <mat-option value="inactive">Неактивні ({{ inactiveCount() }})</mat-option>
                 </mat-select>
               </mat-form-field>
@@ -255,13 +264,17 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                           {{ getInitials(row.coach.fullName) }}
                         </div>
                         <mat-card-title>{{ row.coach.fullName }}</mat-card-title>
-                        <mat-card-subtitle>{{ row.coach.specialization || 'Тренер клубу' }}</mat-card-subtitle>
+                        <mat-card-subtitle>{{
+                          row.coach.specialization || 'Тренер клубу'
+                        }}</mat-card-subtitle>
                       </mat-card-header>
 
                       <mat-card-content class="coach-body">
                         <div class="coach-belt-line">
                           <app-belt-badge [rank]="row.coach.beltRank" />
-                          <span class="rank-pill">#{{ i + 1 }} у рейтингу · {{ formatPoints(row.totalPoints) }} б.</span>
+                          <span class="rank-pill"
+                            >#{{ i + 1 }} у рейтингу · {{ formatPoints(row.totalPoints) }} б.</span
+                          >
                         </div>
 
                         @if (row.coach.bio) {
@@ -287,7 +300,12 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                           }
                           <div class="meta-item">
                             <mat-icon aria-hidden="true">groups</mat-icon>
-                            <span>Учнів: {{ row.activeAthletesCount }} активних ({{ row.totalAthletesCount }} всього)</span>
+                            <span
+                              >Учнів: {{ row.activeAthletesCount }} активних ({{
+                                row.totalAthletesCount
+                              }}
+                              всього)</span
+                            >
                           </div>
                         </div>
                       </mat-card-content>
@@ -314,7 +332,8 @@ type StatusFilter = 'all' | 'active' | 'inactive';
               <div class="role-notice">
                 <mat-icon aria-hidden="true">info</mat-icon>
                 <span>
-                  Рейтинг формується як сума турнірних балів усіх спортсменів тренера за обраний сезон (3 / 1,5 / 2 / 1 / 0,5).
+                  Рейтинг формується як сума турнірних балів усіх спортсменів тренера за обраний
+                  сезон (3 / 1,5 / 2 / 1 / 0,5).
                 </span>
               </div>
 
@@ -334,7 +353,9 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                     <ng-container matColumnDef="rank">
                       <th mat-header-cell *matHeaderCellDef>#</th>
                       <td mat-cell *matCellDef="let row; let i = index">
-                        <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{ i + 1 }}</span>
+                        <span class="rank-badge" [class]="'rank-badge rank-' + (i + 1)">{{
+                          i + 1
+                        }}</span>
                       </td>
                     </ng-container>
 
@@ -349,14 +370,16 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                     <ng-container matColumnDef="athletes">
                       <th mat-header-cell *matHeaderCellDef>Спортсмени</th>
                       <td mat-cell *matCellDef="let row">
-                        <strong>{{ row.activeAthletesCount }}</strong> активних / {{ row.totalAthletesCount }} всього
+                        <strong>{{ row.activeAthletesCount }}</strong> активних /
+                        {{ row.totalAthletesCount }} всього
                       </td>
                     </ng-container>
 
                     <ng-container matColumnDef="medals">
                       <th mat-header-cell *matHeaderCellDef>Медалі (1≥2 / 1(1) / 2 / 3 / б.м.)</th>
                       <td mat-cell *matCellDef="let row">
-                        {{ row.firstPlaceMulti }} / {{ row.firstPlaceSolo }} / {{ row.secondPlace }} / {{ row.thirdPlace }} / {{ row.noPlace }}
+                        {{ row.firstPlaceMulti }} / {{ row.firstPlaceSolo }} /
+                        {{ row.secondPlace }} / {{ row.thirdPlace }} / {{ row.noPlace }}
                       </td>
                     </ng-container>
 
@@ -505,6 +528,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
   `,
 })
 export class CoachesComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -601,15 +625,14 @@ export class CoachesComponent {
       CoachDialogComponent,
       { data: { coach: null }, maxWidth: '580px' },
     );
-    ref.afterClosed().subscribe(async (payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = await this.coachesService.createCoach(payload);
-      this.snackBar.open(res.ok ? 'Тренера додано.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (payload) {
+          void this.handleCreateCoach(payload);
+        }
       });
-    });
   }
 
   protected openEditDialog(coach: Coach): void {
@@ -617,15 +640,14 @@ export class CoachesComponent {
       CoachDialogComponent,
       { data: { coach }, maxWidth: '580px' },
     );
-    ref.afterClosed().subscribe(async (payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = await this.coachesService.updateCoach(coach.id, payload);
-      this.snackBar.open(res.ok ? 'Профіль тренера оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (payload) {
+          void this.handleUpdateCoach(coach.id, payload);
+        }
       });
-    });
   }
 
   protected confirmDelete(coach: Coach): void {
@@ -640,14 +662,34 @@ export class CoachesComponent {
         },
       },
     );
-    ref.afterClosed().subscribe(async (confirmed) => {
-      if (!confirmed) {
-        return;
-      }
-      const res = await this.coachesService.deleteCoach(coach.id);
-      this.snackBar.open(res.ok ? 'Тренера видалено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (confirmed) {
+          void this.handleDeleteCoach(coach.id);
+        }
       });
+  }
+
+  private async handleCreateCoach(payload: CoachPayload): Promise<void> {
+    const res = await this.coachesService.createCoach(payload);
+    this.snackBar.open(res.ok ? 'Тренера додано.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleUpdateCoach(coachId: string, payload: CoachPayload): Promise<void> {
+    const res = await this.coachesService.updateCoach(coachId, payload);
+    this.snackBar.open(res.ok ? 'Профіль тренера оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleDeleteCoach(coachId: string): Promise<void> {
+    const res = await this.coachesService.deleteCoach(coachId);
+    this.snackBar.open(res.ok ? 'Тренера видалено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
     });
   }
 }

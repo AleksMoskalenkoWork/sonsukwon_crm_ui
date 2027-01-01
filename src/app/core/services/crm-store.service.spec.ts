@@ -7,6 +7,13 @@ import { AuthService } from './auth.service';
 import { CoachesService } from './coaches.service';
 import { CrmStoreService } from './crm-store.service';
 
+function requireDefined<T>(value: T | undefined, label: string): T {
+  if (value === undefined) {
+    throw new Error(`Expected ${label} to be defined.`);
+  }
+  return value;
+}
+
 describe('CrmStoreService (clean production state)', () => {
   let store: CrmStoreService;
   let isHeadAdminSig: ReturnType<typeof signal<boolean>>;
@@ -106,7 +113,7 @@ describe('CrmStoreService (clean production state)', () => {
     expect(addRes.ok).toBe(true);
     expect(store.athletes().length).toBe(1);
 
-    const athleteId = store.athletes()[0]!.id;
+    const athleteId = requireDefined(store.athletes()[0], 'athlete').id;
     const delRes = store.deleteAthlete(athleteId);
     expect(delRes.ok).toBe(true);
     expect(store.athletes()).toEqual([]);
@@ -184,8 +191,8 @@ describe('CrmStoreService (clean production state)', () => {
       location: 'Київ',
       description: '',
     });
-    const athleteId = store.athletes()[0]!.id;
-    const competitionId = store.competitions()[0]!.id;
+    const athleteId = requireDefined(store.athletes()[0], 'athlete').id;
+    const competitionId = requireDefined(store.competitions()[0], 'competition').id;
 
     expect(
       store.addResult({
@@ -253,9 +260,15 @@ describe('CrmStoreService (clean production state)', () => {
       location: 'Львів',
       description: '',
     });
-    const activeId = store.athletes().find((a) => a.active)!.id;
-    const inactiveId = store.athletes().find((a) => !a.active)!.id;
-    const competitionId = store.competitions()[0]!.id;
+    const activeId = requireDefined(
+      store.athletes().find((a) => a.active),
+      'active athlete',
+    ).id;
+    const inactiveId = requireDefined(
+      store.athletes().find((a) => !a.active),
+      'inactive athlete',
+    ).id;
+    const competitionId = requireDefined(store.competitions()[0], 'competition').id;
 
     expect(
       store.submitApplication({
@@ -299,7 +312,7 @@ describe('CrmStoreService (clean production state)', () => {
       phone: '',
       notes: '',
     });
-    const athleteId = store.athletes()[0]!.id;
+    const athleteId = requireDefined(store.athletes()[0], 'athlete').id;
 
     expect(
       store.addAttestationSession({
@@ -310,10 +323,13 @@ describe('CrmStoreService (clean production state)', () => {
         status: 'scheduled',
       }).ok,
     ).toBe(true);
-    const sessionId = store.attestationSessions()[0]!.id;
+    const sessionId = requireDefined(store.attestationSessions()[0], 'attestation session').id;
 
     expect(store.addAttestationCandidate(sessionId, athleteId, '').ok).toBe(true);
-    const candidateId = store.attestationCandidates()[0]!.id;
+    const candidateId = requireDefined(
+      store.attestationCandidates()[0],
+      'attestation candidate',
+    ).id;
 
     expect(store.setAttestationOutcome(candidateId, 'passed').ok).toBe(true);
     expect(store.getAthleteById(athleteId)?.beltRank).toBe('9_gup');

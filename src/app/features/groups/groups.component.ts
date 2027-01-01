@@ -220,7 +220,9 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
 
                       <div class="roster-block">
                         <span class="cell-secondary">
-                          {{ auth.hasOwnGroupStudentsScopeOnly() ? 'Ваші учні' : 'Склад' }} ({{ visibleAthleteNames(group).length }}):
+                          {{ auth.hasOwnGroupStudentsScopeOnly() ? 'Ваші учні' : 'Склад' }} ({{
+                            visibleAthleteNames(group).length
+                          }}):
                         </span>
                         <mat-chip-set aria-label="Склад групи">
                           @for (name of athletePreview(group); track name) {
@@ -236,7 +238,11 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
                     <mat-card-actions class="card-actions">
                       <button mat-flat-button type="button" (click)="openJournal(group)">
                         <mat-icon aria-hidden="true">
-                          {{ auth.canMarkAttendanceForGroup(group, currentMonth) ? 'fact_check' : 'visibility' }}
+                          {{
+                            auth.canMarkAttendanceForGroup(group, currentMonth)
+                              ? 'fact_check'
+                              : 'visibility'
+                          }}
                         </mat-icon>
                         {{
                           auth.canMarkAttendanceForGroup(group, currentMonth)
@@ -258,7 +264,9 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
                           mat-icon-button
                           type="button"
                           (click)="toggleActive(group)"
-                          [attr.aria-label]="(group.active ? 'Архівувати ' : 'Активувати ') + group.name"
+                          [attr.aria-label]="
+                            (group.active ? 'Архівувати ' : 'Активувати ') + group.name
+                          "
                         >
                           <mat-icon aria-hidden="true">
                             {{ group.active ? 'archive' : 'unarchive' }}

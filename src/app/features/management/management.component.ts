@@ -30,10 +30,7 @@ import {
 } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { PageHeaderComponent } from '../../shared/components/page-header/page-header.component';
 import { RoleModelDialogComponent, RoleModelDialogData } from './role-model-dialog.component';
-import {
-  UserAccountDialogComponent,
-  UserAccountDialogData,
-} from './user-account-dialog.component';
+import { UserAccountDialogComponent, UserAccountDialogData } from './user-account-dialog.component';
 
 @Component({
   selector: 'app-management',
@@ -73,7 +70,8 @@ import {
       <div class="role-notice">
         <mat-icon aria-hidden="true">admin_panel_settings</mat-icon>
         <span>
-          Лише Головний адмін має доступ до цього модуля та повні права у системі. Будь-які зміни у моделі керування одразу застосовуються до всіх призначених користувачів.
+          Лише Головний адмін має доступ до цього модуля та повні права у системі. Будь-які зміни у
+          моделі керування одразу застосовуються до всіх призначених користувачів.
         </span>
       </div>
 
@@ -88,7 +86,9 @@ import {
             <div class="models-grid">
               <mat-card class="model-card model-card-admin" appearance="outlined">
                 <mat-card-header>
-                  <mat-icon mat-card-avatar class="admin-avatar" aria-hidden="true">shield</mat-icon>
+                  <mat-icon mat-card-avatar class="admin-avatar" aria-hidden="true"
+                    >shield</mat-icon
+                  >
                   <mat-card-title>Головний адмін</mat-card-title>
                   <mat-card-subtitle>Системна · Повний доступ</mat-card-subtitle>
                 </mat-card-header>
@@ -100,7 +100,9 @@ import {
                     </span>
                   </div>
                   <p class="model-desc">
-                    Має необмежені права до всіх модулів, включно з модулем «Керування», налаштуванням ролей, зміною поясів, атестацією, групами та звітами за будь-який період.
+                    Має необмежені права до всіх модулів, включно з модулем «Керування»,
+                    налаштуванням ролей, зміною поясів, атестацією, групами та звітами за будь-який
+                    період.
                   </p>
                   <mat-chip-set aria-label="Доступні модулі Головного адміна">
                     <mat-chip>Усі 10 модулів · повні права</mat-chip>
@@ -193,115 +195,115 @@ import {
               </div>
             } @else {
               <div class="table-wrapper">
-              <table
-                mat-table
-                [dataSource]="rbacStore.userAccounts()"
-                class="data-table"
-                aria-label="Користувачі та призначені моделі керування"
-              >
-                <ng-container matColumnDef="user">
-                  <th mat-header-cell *matHeaderCellDef>Користувач</th>
-                  <td mat-cell *matCellDef="let acc">
-                    <div class="cell-primary">{{ acc.name }}</div>
-                    <div class="cell-secondary">{{ acc.email }}</div>
-                    @if (acc.coachId) {
-                      <div class="cell-secondary">Тренер: {{ coachName(acc.coachId) }}</div>
-                    }
-                  </td>
-                </ng-container>
+                <table
+                  mat-table
+                  [dataSource]="rbacStore.userAccounts()"
+                  class="data-table"
+                  aria-label="Користувачі та призначені моделі керування"
+                >
+                  <ng-container matColumnDef="user">
+                    <th mat-header-cell *matHeaderCellDef>Користувач</th>
+                    <td mat-cell *matCellDef="let acc">
+                      <div class="cell-primary">{{ acc.name }}</div>
+                      <div class="cell-secondary">{{ acc.email }}</div>
+                      @if (acc.coachId) {
+                        <div class="cell-secondary">Тренер: {{ coachName(acc.coachId) }}</div>
+                      }
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="roleModel">
-                  <th mat-header-cell *matHeaderCellDef>Модель керування</th>
-                  <td mat-cell *matCellDef="let acc">
-                    @if (acc.isHeadAdmin) {
-                      <span class="status-badge status-active">
-                        <mat-icon class="badge-icon" aria-hidden="true">shield</mat-icon>
-                        Головний адмін (усе)
-                      </span>
-                    } @else {
-                      <mat-form-field appearance="outline" class="inline-role-select">
-                        <mat-label>Роль</mat-label>
-                        <mat-select
-                          [value]="acc.roleModelId"
-                          (selectionChange)="assignRoleModel(acc, $event.value)"
-                          [attr.aria-label]="'Модель керування для ' + acc.name"
-                        >
-                          @for (model of rbacStore.roleModels(); track model.id) {
-                            <mat-option [value]="model.id">{{ model.name }}</mat-option>
+                  <ng-container matColumnDef="roleModel">
+                    <th mat-header-cell *matHeaderCellDef>Модель керування</th>
+                    <td mat-cell *matCellDef="let acc">
+                      @if (acc.isHeadAdmin) {
+                        <span class="status-badge status-active">
+                          <mat-icon class="badge-icon" aria-hidden="true">shield</mat-icon>
+                          Головний адмін (усе)
+                        </span>
+                      } @else {
+                        <mat-form-field appearance="outline" class="inline-role-select">
+                          <mat-label>Роль</mat-label>
+                          <mat-select
+                            [value]="acc.roleModelId"
+                            (selectionChange)="assignRoleModel(acc, $event.value)"
+                            [attr.aria-label]="'Модель керування для ' + acc.name"
+                          >
+                            @for (model of rbacStore.roleModels(); track model.id) {
+                              <mat-option [value]="model.id">{{ model.name }}</mat-option>
+                            }
+                          </mat-select>
+                        </mat-form-field>
+                      }
+                    </td>
+                  </ng-container>
+
+                  <ng-container matColumnDef="modules">
+                    <th mat-header-cell *matHeaderCellDef>Доступні модулі</th>
+                    <td mat-cell *matCellDef="let acc">
+                      @if (acc.isHeadAdmin) {
+                        <span class="cell-primary">Усі модулі та «Керування»</span>
+                      } @else {
+                        <div class="module-tags">
+                          @for (label of userModuleLabels(acc); track label) {
+                            <span class="status-badge status-upcoming">{{ label }}</span>
+                          } @empty {
+                            <span class="status-badge status-inactive">Немає доступів</span>
                           }
-                        </mat-select>
-                      </mat-form-field>
-                    }
-                  </td>
-                </ng-container>
+                        </div>
+                      }
+                    </td>
+                  </ng-container>
 
-                <ng-container matColumnDef="modules">
-                  <th mat-header-cell *matHeaderCellDef>Доступні модулі</th>
-                  <td mat-cell *matCellDef="let acc">
-                    @if (acc.isHeadAdmin) {
-                      <span class="cell-primary">Усі модулі та «Керування»</span>
-                    } @else {
-                      <div class="module-tags">
-                        @for (label of userModuleLabels(acc); track label) {
-                          <span class="status-badge status-upcoming">{{ label }}</span>
-                        } @empty {
-                          <span class="status-badge status-inactive">Немає доступів</span>
-                        }
-                      </div>
-                    }
-                  </td>
-                </ng-container>
-
-                <ng-container matColumnDef="active">
-                  <th mat-header-cell *matHeaderCellDef>Статус</th>
-                  <td mat-cell *matCellDef="let acc">
-                    @if (acc.isHeadAdmin) {
-                      <span class="status-badge status-active">Активний</span>
-                    } @else {
-                      <mat-slide-toggle
-                        [checked]="acc.active"
-                        (change)="toggleActive(acc)"
-                        [aria-label]="'Статус доступу для ' + acc.name"
-                      >
-                        {{ acc.active ? 'Активний' : 'Вимкнено' }}
-                      </mat-slide-toggle>
-                    }
-                  </td>
-                </ng-container>
-
-                <ng-container matColumnDef="actions">
-                  <th mat-header-cell *matHeaderCellDef>Дії</th>
-                  <td mat-cell *matCellDef="let acc">
-                    @if (!acc.isHeadAdmin) {
-                      <div class="actions-cell">
-                        <button
-                          mat-icon-button
-                          type="button"
-                          (click)="openEditUser(acc)"
-                          matTooltip="Редагувати користувача"
-                          [attr.aria-label]="'Редагувати користувача ' + acc.name"
+                  <ng-container matColumnDef="active">
+                    <th mat-header-cell *matHeaderCellDef>Статус</th>
+                    <td mat-cell *matCellDef="let acc">
+                      @if (acc.isHeadAdmin) {
+                        <span class="status-badge status-active">Активний</span>
+                      } @else {
+                        <mat-slide-toggle
+                          [checked]="acc.active"
+                          (change)="toggleActive(acc)"
+                          [aria-label]="'Статус доступу для ' + acc.name"
                         >
-                          <mat-icon aria-hidden="true">edit</mat-icon>
-                        </button>
-                        <button
-                          mat-icon-button
-                          type="button"
-                          (click)="deleteUser(acc)"
-                          matTooltip="Видалити користувача"
-                          [attr.aria-label]="'Видалити користувача ' + acc.name"
-                        >
-                          <mat-icon aria-hidden="true">delete_outline</mat-icon>
-                        </button>
-                      </div>
-                    } @else {
-                      <span class="cell-secondary">Захищено</span>
-                    }
-                  </td>
-                </ng-container>
+                          {{ acc.active ? 'Активний' : 'Вимкнено' }}
+                        </mat-slide-toggle>
+                      }
+                    </td>
+                  </ng-container>
 
-                <tr mat-header-row *matHeaderRowDef="userColumns"></tr>
-                <tr mat-row *matRowDef="let row; columns: userColumns"></tr>
-              </table>
+                  <ng-container matColumnDef="actions">
+                    <th mat-header-cell *matHeaderCellDef>Дії</th>
+                    <td mat-cell *matCellDef="let acc">
+                      @if (!acc.isHeadAdmin) {
+                        <div class="actions-cell">
+                          <button
+                            mat-icon-button
+                            type="button"
+                            (click)="openEditUser(acc)"
+                            matTooltip="Редагувати користувача"
+                            [attr.aria-label]="'Редагувати користувача ' + acc.name"
+                          >
+                            <mat-icon aria-hidden="true">edit</mat-icon>
+                          </button>
+                          <button
+                            mat-icon-button
+                            type="button"
+                            (click)="deleteUser(acc)"
+                            matTooltip="Видалити користувача"
+                            [attr.aria-label]="'Видалити користувача ' + acc.name"
+                          >
+                            <mat-icon aria-hidden="true">delete_outline</mat-icon>
+                          </button>
+                        </div>
+                      } @else {
+                        <span class="cell-secondary">Захищено</span>
+                      }
+                    </td>
+                  </ng-container>
+
+                  <tr mat-header-row *matHeaderRowDef="userColumns"></tr>
+                  <tr mat-row *matRowDef="let row; columns: userColumns"></tr>
+                </table>
               </div>
             }
           </div>
@@ -457,38 +459,34 @@ export class ManagementComponent {
   }
 
   protected openCreateRoleModel(): void {
-    const ref = this.dialog.open<
+    const ref = this.dialog.open<RoleModelDialogComponent, RoleModelDialogData, RoleModelPayload>(
       RoleModelDialogComponent,
-      RoleModelDialogData,
-      RoleModelPayload
-    >(RoleModelDialogComponent, {
-      data: { roleModel: null },
-      width: '820px',
-      maxWidth: '95vw',
-    });
+      {
+        data: { roleModel: null },
+        width: '820px',
+        maxWidth: '95vw',
+      },
+    );
     ref.afterClosed().subscribe((payload) => {
       if (!payload) {
         return;
       }
       const res = this.store.addRoleModel(payload);
-      this.snackBar.open(
-        res.ok ? 'Модель керування створено.' : (res.error ?? 'Помилка.'),
-        'OK',
-        { duration: 3000 },
-      );
+      this.snackBar.open(res.ok ? 'Модель керування створено.' : (res.error ?? 'Помилка.'), 'OK', {
+        duration: 3000,
+      });
     });
   }
 
   protected openEditRoleModel(roleModel: RoleModel): void {
-    const ref = this.dialog.open<
+    const ref = this.dialog.open<RoleModelDialogComponent, RoleModelDialogData, RoleModelPayload>(
       RoleModelDialogComponent,
-      RoleModelDialogData,
-      RoleModelPayload
-    >(RoleModelDialogComponent, {
-      data: { roleModel },
-      width: '820px',
-      maxWidth: '95vw',
-    });
+      {
+        data: { roleModel },
+        width: '820px',
+        maxWidth: '95vw',
+      },
+    );
     ref.afterClosed().subscribe((payload) => {
       if (!payload) {
         return;
@@ -551,11 +549,9 @@ export class ManagementComponent {
         return;
       }
       const res = this.store.addUserAccount(payload);
-      this.snackBar.open(
-        res.ok ? 'Користувача створено.' : (res.error ?? 'Помилка.'),
-        'OK',
-        { duration: 3000 },
-      );
+      this.snackBar.open(res.ok ? 'Користувача створено.' : (res.error ?? 'Помилка.'), 'OK', {
+        duration: 3000,
+      });
     });
   }
 
@@ -574,11 +570,9 @@ export class ManagementComponent {
         return;
       }
       const res = this.store.updateUserAccount(account.id, payload);
-      this.snackBar.open(
-        res.ok ? 'Дані користувача оновлено.' : (res.error ?? 'Помилка.'),
-        'OK',
-        { duration: 3000 },
-      );
+      this.snackBar.open(res.ok ? 'Дані користувача оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
+        duration: 3000,
+      });
     });
   }
 
@@ -586,9 +580,7 @@ export class ManagementComponent {
     const res = this.store.assignUserRoleModel(account.id, roleModelId);
     const modelName = this.rbacStore.getRoleModelById(roleModelId)?.name ?? '';
     this.snackBar.open(
-      res.ok
-        ? `Для ${account.name} призначено модель «${modelName}».`
-        : (res.error ?? 'Помилка.'),
+      res.ok ? `Для ${account.name} призначено модель «${modelName}».` : (res.error ?? 'Помилка.'),
       'OK',
       { duration: 3000 },
     );
