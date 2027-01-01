@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .badge-ring {
+      stroke: rgba(15, 37, 68, 0.22);
+    }
+    @media (prefers-color-scheme: dark) {
+      .badge-ring {
+        stroke: rgba(255, 255, 255, 0.35);
+      }
+    }
+  </style>
+  <defs>
+    <linearGradient id="itf-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="38%" stop-color="#1d4ed8" />
+      <stop offset="100%" stop-color="#dc2626" />
+    </linearGradient>
+    <clipPath id="badge-clip">
+      <rect x="2" y="2" width="60" height="60" rx="14" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#badge-clip)">
+    <rect x="2" y="2" width="60" height="43" fill="url(#itf-bg)" />
+    <!-- Pure geometric ITF monogram (font-independent for crisp 16x16 rendering) -->
+    <g fill="#ffffff">
+      <!-- I -->
+      <rect x="11" y="14" width="6" height="24" rx="1.2" />
+      <!-- T -->
+      <rect x="21" y="14" width="16" height="5.5" rx="1.2" />
+      <rect x="26" y="18" width="6" height="20" rx="1.2" />
+      <!-- F -->
+      <rect x="41" y="14" width="6" height="24" rx="1.2" />
+      <rect x="41" y="14" width="12" height="5.5" rx="1.2" />
+      <rect x="41" y="23.5" width="10" height="5" rx="1.2" />
+    </g>
+    <!-- Black belt sash with gold Dan stripe -->
+    <rect x="2" y="45" width="60" height="10" fill="#0f172a" />
+    <rect x="2" y="45" width="60" height="1" fill="#ffffff" fill-opacity="0.22" />
+    <rect x="44" y="45" width="6" height="10" fill="#fde047" />
+    <!-- Bottom navy base trim -->
+    <rect x="2" y="55" width="60" height="7" fill="#0f2544" />
+  </g>
+  <rect
+    class="badge-ring"
+    x="2.75"
+    y="2.75"
+    width="58.5"
+    height="58.5"
+    rx="13.25"
+    fill="none"
+    stroke-width="1.5"
+  />
+</svg>

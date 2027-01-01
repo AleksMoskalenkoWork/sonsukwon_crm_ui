@@ -1,0 +1,30 @@
+{
+  "name": "Sonsukwon ITF — CRM",
+  "short_name": "Сонсуквон",
+  "description": "Система управління клубом Taekwondo ITF «Сонсуквон»",
+  "lang": "uk",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#0f2544",
+  "background_color": "#f4f6fa",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
