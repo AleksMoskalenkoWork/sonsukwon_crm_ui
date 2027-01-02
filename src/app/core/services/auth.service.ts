@@ -156,6 +156,7 @@ export class AuthService {
     } = this.supabase.client.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT' || !session?.user) {
         this.profileSignal.set(null);
+        this.rbacStore.clear();
         return;
       }
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
@@ -190,9 +191,11 @@ export class AuthService {
       if (!profile || !profile.active) {
         await this.supabase.signOut();
         this.profileSignal.set(null);
+        this.rbacStore.clear();
         return { ok: false, error: 'Обліковий запис не знайдено або деактивовано.' };
       }
 
+      await this.rbacStore.loadAll(profile.isHeadAdmin);
       this.profileSignal.set(profile);
       this.initializedSignal.set(true);
       return { ok: true };
@@ -203,6 +206,7 @@ export class AuthService {
 
   async logout(): Promise<void> {
     this.profileSignal.set(null);
+    this.rbacStore.clear();
     try {
       await this.supabase.signOut();
     } catch {
@@ -233,7 +237,9 @@ export class AuthService {
         return { ok: false, error: error?.message ?? 'Не вдалося оновити профіль.' };
       }
 
-      this.profileSignal.set(mapProfileRow(data));
+      const updated = mapProfileRow(data);
+      this.profileSignal.set(updated);
+      this.rbacStore.syncProfile(updated);
 
       try {
         await this.supabase.updateUser({ data: { full_name: fullName, title } });
@@ -272,17 +278,21 @@ export class AuthService {
       const { data, error } = await this.supabase.getSession();
       if (error || !data.session?.user) {
         this.profileSignal.set(null);
+        this.rbacStore.clear();
         return;
       }
       const profile = await this.fetchProfile(data.session.user.id);
       if (!profile || !profile.active) {
         await this.supabase.signOut();
         this.profileSignal.set(null);
+        this.rbacStore.clear();
         return;
       }
+      await this.rbacStore.loadAll(profile.isHeadAdmin);
       this.profileSignal.set(profile);
     } catch {
       this.profileSignal.set(null);
+      this.rbacStore.clear();
     } finally {
       this.initializedSignal.set(true);
     }
@@ -292,8 +302,10 @@ export class AuthService {
     const profile = await this.fetchProfile(userId);
     if (!profile || !profile.active) {
       this.profileSignal.set(null);
+      this.rbacStore.clear();
       return;
     }
+    await this.rbacStore.loadAll(profile.isHeadAdmin);
     this.profileSignal.set(profile);
   }
 

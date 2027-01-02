@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   signal,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
@@ -393,6 +395,7 @@ import { GroupDialogComponent, GroupDialogData } from './group-dialog.component'
   `,
 })
 export class GroupsComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -579,15 +582,15 @@ export class GroupsComponent {
       GroupDialogComponent,
       { data: { group: null }, maxWidth: '600px' },
     );
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.addGroup(payload);
-      this.snackBar.open(res.ok ? 'Групу успішно створено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleCreateGroup(payload);
       });
-    });
   }
 
   protected openEditDialog(group: TrainingGroup): void {
@@ -595,21 +598,19 @@ export class GroupsComponent {
       GroupDialogComponent,
       { data: { group }, maxWidth: '600px' },
     );
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.updateGroup(group.id, payload);
-      this.snackBar.open(res.ok ? 'Дані групи оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleUpdateGroup(group.id, payload);
       });
-    });
   }
 
   protected toggleActive(group: TrainingGroup): void {
-    const res = this.store.toggleGroupActive(group.id);
-    const msg = group.active ? 'Групу перенесено в архів.' : 'Групу активовано.';
-    this.snackBar.open(res.ok ? msg : (res.error ?? 'Помилка.'), 'OK', { duration: 2800 });
+    void this.handleToggleActive(group);
   }
 
   protected deleteGroup(group: TrainingGroup): void {
@@ -624,16 +625,43 @@ export class GroupsComponent {
         },
       },
     );
-    ref.afterClosed().subscribe((confirmed) => {
-      if (!confirmed) {
-        return;
-      }
-      const res = this.store.deleteGroup(group.id);
-      this.snackBar.open(
-        res.ok ? `Групу «${group.name}» видалено.` : (res.error ?? 'Помилка.'),
-        'OK',
-        { duration: 3000 },
-      );
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+        void this.handleDeleteGroup(group);
+      });
+  }
+
+  private async handleCreateGroup(payload: TrainingGroupPayload): Promise<void> {
+    const res = await this.store.addGroup(payload);
+    this.snackBar.open(res.ok ? 'Групу успішно створено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
     });
+  }
+
+  private async handleUpdateGroup(groupId: string, payload: TrainingGroupPayload): Promise<void> {
+    const res = await this.store.updateGroup(groupId, payload);
+    this.snackBar.open(res.ok ? 'Дані групи оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleToggleActive(group: TrainingGroup): Promise<void> {
+    const res = await this.store.toggleGroupActive(group.id);
+    const msg = group.active ? 'Групу перенесено в архів.' : 'Групу активовано.';
+    this.snackBar.open(res.ok ? msg : (res.error ?? 'Помилка.'), 'OK', { duration: 2800 });
+  }
+
+  private async handleDeleteGroup(group: TrainingGroup): Promise<void> {
+    const res = await this.store.deleteGroup(group.id);
+    this.snackBar.open(
+      res.ok ? `Групу «${group.name}» видалено.` : (res.error ?? 'Помилка.'),
+      'OK',
+      { duration: 3000 },
+    );
   }
 }

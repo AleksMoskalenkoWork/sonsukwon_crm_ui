@@ -511,6 +511,12 @@
       "verify_jwt": false,
       "import_map": "./functions/hello-world/deno.json",
       "entrypoint": "./functions/hello-world/index.ts"
+    },
+    "manage-users": {
+      "enabled": true,
+      "verify_jwt": true,
+      "import_map": "./functions/manage-users/deno.json",
+      "entrypoint": "./functions/manage-users/index.ts"
     }
   }
 }

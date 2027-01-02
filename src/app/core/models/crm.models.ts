@@ -191,22 +191,6 @@ export interface AthleteAttendanceReportRow {
   readonly summary: AttendanceSummaryCounts;
 }
 
-export interface CrmState {
-  readonly version: number;
-  readonly seasons: readonly string[];
-  readonly coaches: readonly Coach[];
-  readonly athletes: readonly Athlete[];
-  readonly competitions: readonly Competition[];
-  readonly results: readonly CompetitionResult[];
-  readonly applications: readonly TournamentApplication[];
-  readonly attestationSessions: readonly AttestationSession[];
-  readonly attestationCandidates: readonly AttestationCandidate[];
-  readonly seasonApprovals: readonly SeasonRatingApproval[];
-  readonly trainingGroups: readonly TrainingGroup[];
-  readonly attendanceSessions: readonly AttendanceSession[];
-  readonly monthlyAmounts: readonly MonthlyAthleteAmount[];
-}
-
 export interface AthleteRatingRow {
   readonly athlete: Athlete;
   readonly coachName: string;

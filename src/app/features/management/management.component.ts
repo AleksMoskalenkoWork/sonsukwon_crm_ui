@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
@@ -411,6 +419,7 @@ import { UserAccountDialogComponent, UserAccountDialogData } from './user-accoun
   `,
 })
 export class ManagementComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -467,15 +476,15 @@ export class ManagementComponent {
         maxWidth: '95vw',
       },
     );
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.addRoleModel(payload);
-      this.snackBar.open(res.ok ? 'Модель керування створено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleCreateRoleModel(payload);
       });
-    });
   }
 
   protected openEditRoleModel(roleModel: RoleModel): void {
@@ -487,26 +496,19 @@ export class ManagementComponent {
         maxWidth: '95vw',
       },
     );
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.updateRoleModel(roleModel.id, payload);
-      this.snackBar.open(
-        res.ok ? 'Права моделі керування оновлено.' : (res.error ?? 'Помилка.'),
-        'OK',
-        { duration: 3000 },
-      );
-    });
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleUpdateRoleModel(roleModel.id, payload);
+      });
   }
 
   protected duplicateModel(model: RoleModel): void {
-    const res = this.store.duplicateRoleModel(model.id);
-    this.snackBar.open(
-      res.ok ? `Створено копію моделі «${model.name}».` : (res.error ?? 'Помилка.'),
-      'OK',
-      { duration: 2800 },
-    );
+    void this.handleDuplicateModel(model);
   }
 
   protected deleteModel(model: RoleModel): void {
@@ -521,17 +523,15 @@ export class ManagementComponent {
         },
       },
     );
-    ref.afterClosed().subscribe((confirmed) => {
-      if (!confirmed) {
-        return;
-      }
-      const res = this.store.deleteRoleModel(model.id);
-      this.snackBar.open(
-        res.ok ? `Модель «${model.name}» видалено.` : (res.error ?? 'Помилка.'),
-        'OK',
-        { duration: 3000 },
-      );
-    });
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+        void this.handleDeleteModel(model);
+      });
   }
 
   protected openCreateUser(): void {
@@ -544,15 +544,15 @@ export class ManagementComponent {
       maxWidth: '560px',
       width: '95vw',
     });
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.addUserAccount(payload);
-      this.snackBar.open(res.ok ? 'Користувача створено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleCreateUser(payload);
       });
-    });
   }
 
   protected openEditUser(account: UserAccount): void {
@@ -565,33 +565,23 @@ export class ManagementComponent {
       maxWidth: '560px',
       width: '95vw',
     });
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.updateUserAccount(account.id, payload);
-      this.snackBar.open(res.ok ? 'Дані користувача оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleUpdateUser(account.id, payload);
       });
-    });
   }
 
   protected assignRoleModel(account: UserAccount, roleModelId: string): void {
-    const res = this.store.assignUserRoleModel(account.id, roleModelId);
-    const modelName = this.rbacStore.getRoleModelById(roleModelId)?.name ?? '';
-    this.snackBar.open(
-      res.ok ? `Для ${account.name} призначено модель «${modelName}».` : (res.error ?? 'Помилка.'),
-      'OK',
-      { duration: 3000 },
-    );
+    void this.handleAssignRoleModel(account, roleModelId);
   }
 
   protected toggleActive(account: UserAccount): void {
-    const res = this.store.toggleUserAccountActive(account.id);
-    const msg = account.active
-      ? `Доступ для ${account.name} вимкнено.`
-      : `Доступ для ${account.name} активовано.`;
-    this.snackBar.open(res.ok ? msg : (res.error ?? 'Помилка.'), 'OK', { duration: 2800 });
+    void this.handleToggleActive(account);
   }
 
   protected deleteUser(account: UserAccount): void {
@@ -606,16 +596,93 @@ export class ManagementComponent {
         },
       },
     );
-    ref.afterClosed().subscribe((confirmed) => {
-      if (!confirmed) {
-        return;
-      }
-      const res = this.store.deleteUserAccount(account.id);
-      this.snackBar.open(
-        res.ok ? `Користувача ${account.name} видалено.` : (res.error ?? 'Помилка.'),
-        'OK',
-        { duration: 3000 },
-      );
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+        void this.handleDeleteUser(account);
+      });
+  }
+
+  private async handleCreateRoleModel(payload: RoleModelPayload): Promise<void> {
+    const res = await this.store.addRoleModel(payload);
+    this.snackBar.open(res.ok ? 'Модель керування створено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
     });
+  }
+
+  private async handleUpdateRoleModel(
+    roleModelId: string,
+    payload: RoleModelPayload,
+  ): Promise<void> {
+    const res = await this.store.updateRoleModel(roleModelId, payload);
+    this.snackBar.open(
+      res.ok ? 'Права моделі керування оновлено.' : (res.error ?? 'Помилка.'),
+      'OK',
+      { duration: 3000 },
+    );
+  }
+
+  private async handleDuplicateModel(model: RoleModel): Promise<void> {
+    const res = await this.store.duplicateRoleModel(model.id);
+    this.snackBar.open(
+      res.ok ? `Створено копію моделі «${model.name}».` : (res.error ?? 'Помилка.'),
+      'OK',
+      { duration: 2800 },
+    );
+  }
+
+  private async handleDeleteModel(model: RoleModel): Promise<void> {
+    const res = await this.store.deleteRoleModel(model.id);
+    this.snackBar.open(
+      res.ok ? `Модель «${model.name}» видалено.` : (res.error ?? 'Помилка.'),
+      'OK',
+      { duration: 3000 },
+    );
+  }
+
+  private async handleCreateUser(payload: UserAccountPayload): Promise<void> {
+    const res = await this.store.addUserAccount(payload);
+    this.snackBar.open(res.ok ? 'Користувача створено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleUpdateUser(accountId: string, payload: UserAccountPayload): Promise<void> {
+    const res = await this.store.updateUserAccount(accountId, payload);
+    this.snackBar.open(res.ok ? 'Дані користувача оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleAssignRoleModel(account: UserAccount, roleModelId: string): Promise<void> {
+    const res = await this.store.assignUserRoleModel(account.id, roleModelId);
+    const modelName = this.rbacStore.getRoleModelById(roleModelId)?.name ?? '';
+    this.snackBar.open(
+      res.ok ? `Для ${account.name} призначено модель «${modelName}».` : (res.error ?? 'Помилка.'),
+      'OK',
+      { duration: 3000 },
+    );
+  }
+
+  private async handleToggleActive(account: UserAccount): Promise<void> {
+    const wasActive = account.active;
+    const res = await this.store.toggleUserAccountActive(account.id);
+    const msg = wasActive
+      ? `Доступ для ${account.name} вимкнено.`
+      : `Доступ для ${account.name} активовано.`;
+    this.snackBar.open(res.ok ? msg : (res.error ?? 'Помилка.'), 'OK', { duration: 2800 });
+  }
+
+  private async handleDeleteUser(account: UserAccount): Promise<void> {
+    const res = await this.store.deleteUserAccount(account.id);
+    this.snackBar.open(
+      res.ok ? `Користувача ${account.name} видалено.` : (res.error ?? 'Помилка.'),
+      'OK',
+      { duration: 3000 },
+    );
   }
 }

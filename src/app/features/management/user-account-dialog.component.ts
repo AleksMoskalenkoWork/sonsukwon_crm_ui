@@ -1,5 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  AbstractControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -14,6 +21,18 @@ import { RbacStoreService, UserAccountPayload } from '../../core/services/rbac-s
 
 export interface UserAccountDialogData {
   readonly account: UserAccount | null;
+}
+
+function optionalMinLength(min: number): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const value: unknown = control.value;
+    if (typeof value !== 'string' || value.length === 0) {
+      return null;
+    }
+    return value.length >= min
+      ? null
+      : { minlength: { requiredLength: min, actualLength: value.length } };
+  };
 }
 
 @Component({
@@ -62,7 +81,9 @@ export interface UserAccountDialogData {
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Пароль</mat-label>
+            <mat-label>
+              {{ data.account ? 'Новий пароль (необовʼязково)' : 'Пароль' }}
+            </mat-label>
             <input
               matInput
               [type]="hidePassword() ? 'password' : 'text'"
@@ -79,11 +100,14 @@ export interface UserAccountDialogData {
                 {{ hidePassword() ? 'visibility' : 'visibility_off' }}
               </mat-icon>
             </button>
+            @if (data.account) {
+              <mat-hint>Залиште порожнім, щоб не змінювати пароль</mat-hint>
+            }
             @if (
               form.controls.password.hasError('required') ||
               form.controls.password.hasError('minlength')
             ) {
-              <mat-error>Мін. 4 символи</mat-error>
+              <mat-error>Мін. 6 символів</mat-error>
             }
           </mat-form-field>
         </div>
@@ -133,7 +157,10 @@ export class UserAccountDialogComponent {
     name: [this.data.account?.name ?? '', [Validators.required, Validators.minLength(2)]],
     title: [this.data.account?.title ?? ''],
     email: [this.data.account?.email ?? '', [Validators.required, Validators.email]],
-    password: [this.data.account?.password ?? '', [Validators.required, Validators.minLength(4)]],
+    password: [
+      '',
+      this.data.account ? [optionalMinLength(6)] : [Validators.required, Validators.minLength(6)],
+    ],
     roleModelId: [
       this.data.account?.roleModelId ?? this.rbacStore.roleModels()[0]?.id ?? '',
       [Validators.required],
@@ -152,7 +179,7 @@ export class UserAccountDialogComponent {
       name: raw.name,
       title: raw.title,
       email: raw.email,
-      password: raw.password,
+      password: raw.password.length > 0 ? raw.password : undefined,
       roleModelId: raw.roleModelId,
       coachId: raw.coachId ? raw.coachId : null,
       active: raw.active,

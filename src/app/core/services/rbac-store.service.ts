@@ -1,17 +1,15 @@
-import { computed, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 
+import { ActionResult } from '../models/crm.models';
 import {
   cloneRolePermissions,
-  createCoachDefaultPermissions,
-  createSeniorCoachPermissions,
-  RbacState,
   RoleModel,
   RoleModulePermissions,
   UserAccount,
 } from '../models/rbac.model';
+import { extractErrorMessage } from '../utils/error.util';
+import { SupabaseService } from './supabase.service';
 
-export const CURRENT_RBAC_SCHEMA_VERSION = 2;
-export const RBAC_STATE_STORAGE_KEY = 'sonsukwon_rbac_state_v2';
 export const DEFAULT_COACH_ROLE_MODEL_ID = 'role-coach-default';
 export const SENIOR_COACH_ROLE_MODEL_ID = 'role-senior-coach';
 
@@ -23,7 +21,7 @@ export interface RoleModelPayload {
 
 export interface UserAccountPayload {
   readonly email: string;
-  readonly password: string;
+  readonly password?: string;
   readonly name: string;
   readonly title: string;
   readonly coachId: string | null;
@@ -31,29 +29,39 @@ export interface UserAccountPayload {
   readonly active: boolean;
 }
 
-export function createDefaultRbacState(): RbacState {
-  return {
-    version: CURRENT_RBAC_SCHEMA_VERSION,
-    roleModels: [
-      {
-        id: DEFAULT_COACH_ROLE_MODEL_ID,
-        name: 'Тренер (базовий)',
-        description:
-          'Бачить лише власні групи та власних учнів, проставляє присутність тільки за поточний місяць. Доступ до інших модулів вимкнено.',
-        systemDefault: true,
-        permissions: createCoachDefaultPermissions(),
-      },
-      {
-        id: SENIOR_COACH_ROLE_MODEL_ID,
-        name: 'Старший тренер',
-        description:
-          'Доступ до основних робочих модулів, усіх груп і відміток за будь-який місяць, перегляд звітів (без керування доступами та зміною поясів).',
-        permissions: createSeniorCoachPermissions(),
-      },
-    ],
-    userAccounts: [],
-  };
+export interface UserProfilePatch {
+  readonly role_model_id?: string | null;
+  readonly active?: boolean;
 }
+
+interface RoleModelRow {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly system_default: boolean;
+  readonly permissions: RoleModulePermissions;
+}
+
+interface UserProfileRow {
+  readonly id: string;
+  readonly email: string;
+  readonly full_name: string;
+  readonly title: string;
+  readonly is_head_admin: boolean;
+  readonly coach_id: string | null;
+  readonly role_model_id: string | null;
+  readonly active: boolean;
+}
+
+interface ManageUsersResponse {
+  readonly profile?: UserProfileRow;
+  readonly ok?: boolean;
+  readonly error?: string;
+}
+
+const ROLE_MODEL_COLUMNS = 'id, name, description, system_default, permissions';
+const USER_PROFILE_COLUMNS =
+  'id, email, full_name, title, is_head_admin, coach_id, role_model_id, active';
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -129,7 +137,7 @@ function isValidPermissions(value: unknown): value is RoleModulePermissions {
   );
 }
 
-function isValidRoleModel(value: unknown): value is RoleModel {
+function isRoleModelRow(value: unknown): value is RoleModelRow {
   if (!isObject(value)) {
     return false;
   }
@@ -137,200 +145,412 @@ function isValidRoleModel(value: unknown): value is RoleModel {
     typeof value['id'] === 'string' &&
     typeof value['name'] === 'string' &&
     typeof value['description'] === 'string' &&
+    typeof value['system_default'] === 'boolean' &&
     isValidPermissions(value['permissions'])
   );
 }
 
-function isValidUserAccount(value: unknown): value is UserAccount {
+function isUserProfileRow(value: unknown): value is UserProfileRow {
   if (!isObject(value)) {
     return false;
   }
   return (
     typeof value['id'] === 'string' &&
     typeof value['email'] === 'string' &&
-    typeof value['password'] === 'string' &&
-    typeof value['name'] === 'string' &&
+    typeof value['full_name'] === 'string' &&
     typeof value['title'] === 'string' &&
-    typeof value['isHeadAdmin'] === 'boolean' &&
-    (typeof value['coachId'] === 'string' || value['coachId'] === null) &&
-    (typeof value['roleModelId'] === 'string' || value['roleModelId'] === null) &&
+    typeof value['is_head_admin'] === 'boolean' &&
+    (typeof value['coach_id'] === 'string' || value['coach_id'] === null) &&
+    (typeof value['role_model_id'] === 'string' || value['role_model_id'] === null) &&
     typeof value['active'] === 'boolean'
   );
 }
 
-function isValidRbacState(value: unknown): value is RbacState {
-  if (!isObject(value)) {
-    return false;
-  }
-  return (
-    value['version'] === CURRENT_RBAC_SCHEMA_VERSION &&
-    Array.isArray(value['roleModels']) &&
-    Array.isArray(value['userAccounts']) &&
-    value['roleModels'].every(isValidRoleModel) &&
-    value['userAccounts'].every(isValidUserAccount)
-  );
+function mapRoleModelRow(row: RoleModelRow): RoleModel {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    systemDefault: row.system_default,
+    permissions: cloneRolePermissions(row.permissions),
+  };
 }
 
-function loadRbacState(): RbacState {
-  try {
-    if (typeof localStorage === 'undefined') {
-      return createDefaultRbacState();
-    }
-    const raw = localStorage.getItem(RBAC_STATE_STORAGE_KEY);
-    if (!raw) {
-      return createDefaultRbacState();
-    }
-    const parsed: unknown = JSON.parse(raw);
-    return isValidRbacState(parsed) ? parsed : createDefaultRbacState();
-  } catch {
-    return createDefaultRbacState();
-  }
+function mapUserProfileRow(row: UserProfileRow): UserAccount {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.full_name,
+    title: row.title,
+    isHeadAdmin: row.is_head_admin,
+    coachId: row.coach_id,
+    roleModelId: row.role_model_id,
+    active: row.active,
+  };
 }
 
-function generateId(prefix: string): string {
-  const randomPart = Math.random().toString(36).slice(2, 9);
-  return `${prefix}-${Date.now().toString(36)}-${randomPart}`;
+function sortRoleModels(list: readonly RoleModel[]): RoleModel[] {
+  return [...list].sort((a, b) => {
+    const aSys = a.systemDefault ? 1 : 0;
+    const bSys = b.systemDefault ? 1 : 0;
+    if (bSys !== aSys) {
+      return bSys - aSys;
+    }
+    return a.name.localeCompare(b.name, 'uk');
+  });
+}
+
+function sortUserAccounts(list: readonly UserAccount[]): UserAccount[] {
+  return [...list].sort((a, b) => {
+    const aAdmin = a.isHeadAdmin ? 1 : 0;
+    const bAdmin = b.isHeadAdmin ? 1 : 0;
+    if (bAdmin !== aAdmin) {
+      return bAdmin - aAdmin;
+    }
+    return a.name.localeCompare(b.name, 'uk');
+  });
+}
+
+async function extractFunctionError(
+  error: unknown,
+  response: Response | undefined,
+  fallback: string,
+): Promise<string> {
+  if (response) {
+    try {
+      const payload: unknown = await response.clone().json();
+      if (isObject(payload) && typeof payload['error'] === 'string' && payload['error'].trim()) {
+        return payload['error'];
+      }
+    } catch {
+      // Ignore non-JSON error bodies and fall back to extractErrorMessage.
+    }
+  }
+  return extractErrorMessage(error, fallback);
 }
 
 @Injectable({ providedIn: 'root' })
 export class RbacStoreService {
-  private readonly stateSignal = signal<RbacState>(loadRbacState());
+  private readonly supabase = inject(SupabaseService);
 
-  readonly roleModels = computed(() => this.stateSignal().roleModels);
-  readonly userAccounts = computed(() => this.stateSignal().userAccounts);
+  private readonly roleModelsSignal = signal<RoleModel[]>([]);
+  private readonly userAccountsSignal = signal<UserAccount[]>([]);
+  private readonly loadingSignal = signal(false);
+  private readonly errorSignal = signal<string | null>(null);
+
+  readonly roleModels = this.roleModelsSignal.asReadonly();
+  readonly userAccounts = this.userAccountsSignal.asReadonly();
   readonly activeUserAccounts = computed(() =>
-    this.stateSignal().userAccounts.filter((account) => account.active),
+    this.userAccountsSignal().filter((account) => account.active),
   );
+  readonly loading = this.loadingSignal.asReadonly();
+  readonly error = this.errorSignal.asReadonly();
+
+  clear(): void {
+    this.roleModelsSignal.set([]);
+    this.userAccountsSignal.set([]);
+    this.loadingSignal.set(false);
+    this.errorSignal.set(null);
+  }
+
+  async loadAll(includeUsers: boolean): Promise<void> {
+    this.loadingSignal.set(true);
+    this.errorSignal.set(null);
+    try {
+      if (includeUsers) {
+        await Promise.all([this.loadRoleModels(), this.loadUserAccounts()]);
+      } else {
+        this.userAccountsSignal.set([]);
+        await this.loadRoleModels();
+      }
+    } finally {
+      this.loadingSignal.set(false);
+    }
+  }
+
+  async loadRoleModels(): Promise<void> {
+    try {
+      const { data, error } = await this.supabase.client
+        .from('role_models')
+        .select(ROLE_MODEL_COLUMNS)
+        .order('name', { ascending: true });
+
+      if (error) {
+        this.errorSignal.set(error.message);
+        return;
+      }
+      const rows = Array.isArray(data) ? data.filter(isRoleModelRow) : [];
+      this.roleModelsSignal.set(sortRoleModels(rows.map(mapRoleModelRow)));
+    } catch (err: unknown) {
+      this.errorSignal.set(extractErrorMessage(err, 'Не вдалося завантажити моделі керування.'));
+    }
+  }
+
+  async loadUserAccounts(): Promise<void> {
+    try {
+      const { data, error } = await this.supabase.client
+        .from('user_profiles')
+        .select(USER_PROFILE_COLUMNS)
+        .order('full_name', { ascending: true });
+
+      if (error) {
+        this.errorSignal.set(error.message);
+        return;
+      }
+      const rows = Array.isArray(data) ? data.filter(isUserProfileRow) : [];
+      this.userAccountsSignal.set(sortUserAccounts(rows.map(mapUserProfileRow)));
+    } catch (err: unknown) {
+      this.errorSignal.set(extractErrorMessage(err, 'Не вдалося завантажити користувачів.'));
+    }
+  }
 
   getRoleModelById(roleModelId: string | null): RoleModel | undefined {
     if (!roleModelId) {
       return undefined;
     }
-    return this.stateSignal().roleModels.find((model) => model.id === roleModelId);
+    return this.roleModelsSignal().find((model) => model.id === roleModelId);
   }
 
   getUserAccountById(accountId: string): UserAccount | undefined {
-    return this.stateSignal().userAccounts.find((account) => account.id === accountId);
+    return this.userAccountsSignal().find((account) => account.id === accountId);
   }
 
   getUserAccountByEmail(email: string): UserAccount | undefined {
     const normalized = email.trim().toLowerCase();
-    return this.stateSignal().userAccounts.find(
-      (account) => account.email.toLowerCase() === normalized,
-    );
+    return this.userAccountsSignal().find((account) => account.email.toLowerCase() === normalized);
   }
 
   getUserAccountByCoachId(coachId: string): UserAccount | undefined {
-    return this.stateSignal().userAccounts.find((account) => account.coachId === coachId);
+    return this.userAccountsSignal().find((account) => account.coachId === coachId);
   }
 
   getAssignedUsersCount(roleModelId: string): number {
-    return this.stateSignal().userAccounts.filter((acc) => acc.roleModelId === roleModelId).length;
+    return this.userAccountsSignal().filter((acc) => acc.roleModelId === roleModelId).length;
   }
 
-  addRoleModel(payload: RoleModelPayload): RoleModel {
-    const model: RoleModel = {
-      id: generateId('role'),
-      name: payload.name.trim(),
-      description: payload.description.trim(),
-      permissions: cloneRolePermissions(payload.permissions),
-    };
-    this.updateState((state) => ({
-      ...state,
-      roleModels: [...state.roleModels, model],
-    }));
-    return model;
-  }
-
-  updateRoleModel(roleModelId: string, payload: RoleModelPayload): RoleModel | undefined {
-    const existing = this.getRoleModelById(roleModelId);
-    if (!existing) {
-      return undefined;
+  syncProfile(profile: {
+    readonly id: string;
+    readonly email: string;
+    readonly fullName: string;
+    readonly title: string;
+    readonly isHeadAdmin: boolean;
+    readonly coachId: string | null;
+    readonly roleModelId: string | null;
+    readonly active: boolean;
+  }): void {
+    const exists = this.userAccountsSignal().some((item) => item.id === profile.id);
+    if (!exists) {
+      return;
     }
-    const updated: RoleModel = {
-      ...existing,
-      name: payload.name.trim(),
-      description: payload.description.trim(),
-      permissions: cloneRolePermissions(payload.permissions),
+    const mapped: UserAccount = {
+      id: profile.id,
+      email: profile.email,
+      name: profile.fullName,
+      title: profile.title,
+      isHeadAdmin: profile.isHeadAdmin,
+      coachId: profile.coachId,
+      roleModelId: profile.roleModelId,
+      active: profile.active,
     };
-    this.updateState((state) => ({
-      ...state,
-      roleModels: state.roleModels.map((item) => (item.id === roleModelId ? updated : item)),
-    }));
-    return updated;
+    this.userAccountsSignal.update((list) =>
+      sortUserAccounts(list.map((item) => (item.id === profile.id ? mapped : item))),
+    );
   }
 
-  deleteRoleModel(roleModelId: string): void {
-    this.updateState((state) => ({
-      ...state,
-      roleModels: state.roleModels.filter((item) => item.id !== roleModelId),
-    }));
-  }
-
-  addUserAccount(payload: UserAccountPayload): UserAccount {
-    const account: UserAccount = {
-      id: generateId('user'),
-      email: payload.email.trim().toLowerCase(),
-      password: payload.password,
-      name: payload.name.trim(),
-      title: payload.title.trim(),
-      isHeadAdmin: false,
-      coachId: payload.coachId,
-      roleModelId: payload.roleModelId,
-      active: payload.active,
-    };
-    this.updateState((state) => ({
-      ...state,
-      userAccounts: [...state.userAccounts, account],
-    }));
-    return account;
-  }
-
-  updateUserAccount(
-    accountId: string,
-    payload: Partial<UserAccountPayload>,
-  ): UserAccount | undefined {
-    const existing = this.getUserAccountById(accountId);
-    if (!existing || existing.isHeadAdmin) {
-      return undefined;
-    }
-    const updated: UserAccount = {
-      ...existing,
-      email: payload.email !== undefined ? payload.email.trim().toLowerCase() : existing.email,
-      password: payload.password !== undefined ? payload.password : existing.password,
-      name: payload.name !== undefined ? payload.name.trim() : existing.name,
-      title: payload.title !== undefined ? payload.title.trim() : existing.title,
-      coachId: payload.coachId !== undefined ? payload.coachId : existing.coachId,
-      roleModelId: payload.roleModelId !== undefined ? payload.roleModelId : existing.roleModelId,
-      active: payload.active !== undefined ? payload.active : existing.active,
-    };
-    this.updateState((state) => ({
-      ...state,
-      userAccounts: state.userAccounts.map((item) => (item.id === accountId ? updated : item)),
-    }));
-    return updated;
-  }
-
-  deleteUserAccount(accountId: string): void {
-    this.updateState((state) => ({
-      ...state,
-      userAccounts: state.userAccounts.filter((item) => item.id !== accountId || item.isHeadAdmin),
-    }));
-  }
-
-  private updateState(updater: (current: RbacState) => RbacState): void {
-    const next = updater(this.stateSignal());
-    this.stateSignal.set(next);
-    this.persist(next);
-  }
-
-  private persist(state: RbacState): void {
+  async createRoleModel(payload: RoleModelPayload): Promise<ActionResult> {
     try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(RBAC_STATE_STORAGE_KEY, JSON.stringify(state));
+      const { data, error } = await this.supabase.client
+        .from('role_models')
+        .insert({
+          name: payload.name.trim(),
+          description: payload.description.trim(),
+          system_default: false,
+          permissions: cloneRolePermissions(payload.permissions),
+        })
+        .select(ROLE_MODEL_COLUMNS)
+        .single();
+
+      if (error || !isRoleModelRow(data)) {
+        return { ok: false, error: error?.message ?? 'Не вдалося створити модель керування.' };
       }
-    } catch {
-      // Ignore storage quota errors in restricted environments.
+
+      const created = mapRoleModelRow(data);
+      this.roleModelsSignal.update((list) => sortRoleModels([...list, created]));
+      return { ok: true };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        error: extractErrorMessage(err, 'Не вдалося створити модель керування.'),
+      };
+    }
+  }
+
+  async updateRoleModel(roleModelId: string, payload: RoleModelPayload): Promise<ActionResult> {
+    try {
+      const { data, error } = await this.supabase.client
+        .from('role_models')
+        .update({
+          name: payload.name.trim(),
+          description: payload.description.trim(),
+          permissions: cloneRolePermissions(payload.permissions),
+        })
+        .eq('id', roleModelId)
+        .select(ROLE_MODEL_COLUMNS)
+        .single();
+
+      if (error || !isRoleModelRow(data)) {
+        return { ok: false, error: error?.message ?? 'Не вдалося оновити модель керування.' };
+      }
+
+      const updated = mapRoleModelRow(data);
+      this.roleModelsSignal.update((list) =>
+        sortRoleModels(list.map((item) => (item.id === roleModelId ? updated : item))),
+      );
+      return { ok: true };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        error: extractErrorMessage(err, 'Не вдалося оновити модель керування.'),
+      };
+    }
+  }
+
+  async deleteRoleModel(roleModelId: string): Promise<ActionResult> {
+    try {
+      const { error } = await this.supabase.client
+        .from('role_models')
+        .delete()
+        .eq('id', roleModelId);
+
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+
+      this.roleModelsSignal.update((list) => list.filter((item) => item.id !== roleModelId));
+      return { ok: true };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        error: extractErrorMessage(err, 'Не вдалося видалити модель керування.'),
+      };
+    }
+  }
+
+  async createUserAccount(payload: UserAccountPayload): Promise<ActionResult> {
+    try {
+      const { data, error, response } = await this.supabase.invokeFunction<ManageUsersResponse>(
+        'manage-users',
+        {
+          action: 'create',
+          email: payload.email.trim().toLowerCase(),
+          password: payload.password ?? '',
+          name: payload.name.trim(),
+          title: payload.title.trim(),
+          coachId: payload.coachId,
+          roleModelId: payload.roleModelId,
+          active: payload.active,
+        },
+      );
+
+      if (error || !data?.profile || !isUserProfileRow(data.profile)) {
+        const message =
+          data?.error ??
+          (await extractFunctionError(error, response, 'Не вдалося створити користувача.'));
+        return { ok: false, error: message };
+      }
+
+      const created = mapUserProfileRow(data.profile);
+      this.userAccountsSignal.update((list) => sortUserAccounts([...list, created]));
+      return { ok: true };
+    } catch (err: unknown) {
+      return { ok: false, error: extractErrorMessage(err, 'Не вдалося створити користувача.') };
+    }
+  }
+
+  async updateUserAccount(accountId: string, payload: UserAccountPayload): Promise<ActionResult> {
+    try {
+      const { data, error, response } = await this.supabase.invokeFunction<ManageUsersResponse>(
+        'manage-users',
+        {
+          action: 'update',
+          userId: accountId,
+          email: payload.email.trim().toLowerCase(),
+          password: payload.password ?? '',
+          name: payload.name.trim(),
+          title: payload.title.trim(),
+          coachId: payload.coachId,
+          roleModelId: payload.roleModelId,
+          active: payload.active,
+        },
+      );
+
+      if (error || !data?.profile || !isUserProfileRow(data.profile)) {
+        const message =
+          data?.error ??
+          (await extractFunctionError(error, response, 'Не вдалося оновити дані користувача.'));
+        return { ok: false, error: message };
+      }
+
+      const updated = mapUserProfileRow(data.profile);
+      this.userAccountsSignal.update((list) =>
+        sortUserAccounts(list.map((item) => (item.id === accountId ? updated : item))),
+      );
+      return { ok: true };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        error: extractErrorMessage(err, 'Не вдалося оновити дані користувача.'),
+      };
+    }
+  }
+
+  async updateUserProfileFields(accountId: string, patch: UserProfilePatch): Promise<ActionResult> {
+    try {
+      const { data, error } = await this.supabase.client
+        .from('user_profiles')
+        .update(patch)
+        .eq('id', accountId)
+        .select(USER_PROFILE_COLUMNS)
+        .single();
+
+      if (error || !isUserProfileRow(data)) {
+        return { ok: false, error: error?.message ?? 'Не вдалося оновити профіль користувача.' };
+      }
+
+      const updated = mapUserProfileRow(data);
+      this.userAccountsSignal.update((list) =>
+        sortUserAccounts(list.map((item) => (item.id === accountId ? updated : item))),
+      );
+      return { ok: true };
+    } catch (err: unknown) {
+      return {
+        ok: false,
+        error: extractErrorMessage(err, 'Не вдалося оновити профіль користувача.'),
+      };
+    }
+  }
+
+  async deleteUserAccount(accountId: string): Promise<ActionResult> {
+    try {
+      const { data, error, response } = await this.supabase.invokeFunction<ManageUsersResponse>(
+        'manage-users',
+        {
+          action: 'delete',
+          userId: accountId,
+        },
+      );
+
+      if (error || data?.error) {
+        const message =
+          data?.error ??
+          (await extractFunctionError(error, response, 'Не вдалося видалити користувача.'));
+        return { ok: false, error: message };
+      }
+
+      this.userAccountsSignal.update((list) => list.filter((item) => item.id !== accountId));
+      return { ok: true };
+    } catch (err: unknown) {
+      return { ok: false, error: extractErrorMessage(err, 'Не вдалося видалити користувача.') };
     }
   }
 }

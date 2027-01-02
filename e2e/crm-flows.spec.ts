@@ -265,19 +265,64 @@ test.describe('Sonsukwon ITF CRM critical flows', () => {
     await expect(athletesPage.row(/Кандидат Пояс/)).toContainText('9 куп');
   });
 
-  test('management page shows head admin and clean empty users table', async ({
+  test('management page shows head admin, creates and deletes a user via Supabase Edge Function', async ({
     page,
     shell,
+    confirmDialog,
     loginHeadAdmin,
   }) => {
-    await loginHeadAdmin();
+    await loginHeadAdmin([SAMPLE_COACH]);
     await shell.navigateTo('Керування');
     await expect(page.getByRole('heading', { name: 'Керування доступом' })).toBeVisible();
 
     await page.getByRole('tab', { name: /Користувачі та ролі/ }).click();
-    await expect(page.getByText('Облікових записів ще не додано.')).toBeVisible();
-    await expect(page.getByText('Ірина Савченко')).toBeHidden();
-    await expect(page.getByText('Дмитро Коваленко')).toBeHidden();
+    const usersTable = page.getByRole('table', {
+      name: 'Користувачі та призначені моделі керування',
+    });
+    const adminRow = usersTable.getByRole('row', { name: /Сергій Герасименко/ });
+    await expect(adminRow).toBeVisible();
+    await expect(adminRow).toContainText('Захищено');
+    await expect(usersTable.getByText('Ірина Савченко')).toBeHidden();
+    await expect(usersTable.getByText('Дмитро Коваленко')).toBeHidden();
+
+    // Create user via Edge Function mock
+    await page.getByRole('button', { name: 'Новий користувач' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('ПІБ користувача').fill('Тестовий Користувач');
+    await dialog.getByLabel('Email').fill('test.user@sonsukwon.ua');
+    await dialog.getByLabel('Пароль', { exact: true }).fill('secret123');
+    await dialog.getByRole('button', { name: 'Створити користувача' }).click();
+
+    const userRow = page.getByRole('row', { name: /Тестовий Користувач/ });
+    await expect(userRow).toBeVisible();
+
+    // Delete user
+    await userRow.getByRole('button', { name: 'Видалити користувача Тестовий Користувач' }).click();
+    await confirmDialog.expectTitle('Видалити користувача?');
+    await confirmDialog.confirm('Видалити');
+    await expect(userRow).toBeHidden();
+  });
+
+  test('head admin creates a training group linked to a Supabase coach', async ({
+    page,
+    shell,
+    loginHeadAdmin,
+  }) => {
+    await loginHeadAdmin([SAMPLE_COACH]);
+    await shell.navigateTo('Групи');
+    await expect(page.getByRole('heading', { name: 'Навчальні групи' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Нова група' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Назва групи').fill('Старша група E2E');
+    await dialog.getByLabel('Закріплені тренери').click();
+    await page.getByRole('option', { name: /Дмитро Коваленко/ }).click();
+    await page.keyboard.press('Escape');
+    await dialog.getByLabel('Розклад занять').fill('Пн, Ср, Пт · 18:00');
+    await dialog.getByLabel('Зал / локація').fill('Зал Центр');
+    await dialog.getByRole('button', { name: 'Створити групу' }).click();
+
+    await expect(page.getByText('Старша група E2E')).toBeVisible();
   });
 
   test('head admin edits own profile and changes password', async ({

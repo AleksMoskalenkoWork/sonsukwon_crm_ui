@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -340,6 +340,7 @@ import { ResultDialogComponent, ResultDialogData } from './result-dialog.compone
   `,
 })
 export class CompetitionsComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -419,15 +420,15 @@ export class CompetitionsComponent {
       CompetitionDialogData,
       CompetitionPayload
     >(CompetitionDialogComponent, { data: { competition: null }, maxWidth: '600px' });
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.addCompetition(payload);
-      this.snackBar.open(res.ok ? 'Змагання додано.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleCreateCompetition(payload);
       });
-    });
   }
 
   protected openEditCompetition(competition: Competition): void {
@@ -436,15 +437,15 @@ export class CompetitionsComponent {
       CompetitionDialogData,
       CompetitionPayload
     >(CompetitionDialogComponent, { data: { competition }, maxWidth: '600px' });
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.updateCompetition(competition.id, payload);
-      this.snackBar.open(res.ok ? 'Змагання оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleUpdateCompetition(competition.id, payload);
       });
-    });
   }
 
   protected openAddResult(competitionId: string): void {
@@ -452,15 +453,15 @@ export class CompetitionsComponent {
       ResultDialogComponent,
       { data: { competitionId, result: null }, maxWidth: '580px' },
     );
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.addResult(payload);
-      this.snackBar.open(res.ok ? 'Результат додано.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleAddResult(payload);
       });
-    });
   }
 
   protected openEditResult(competitionId: string, result: CompetitionResult): void {
@@ -468,15 +469,15 @@ export class CompetitionsComponent {
       ResultDialogComponent,
       { data: { competitionId, result }, maxWidth: '580px' },
     );
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.updateResult(result.id, payload);
-      this.snackBar.open(res.ok ? 'Результат оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleUpdateResult(result.id, payload);
       });
-    });
   }
 
   protected deleteResult(result: CompetitionResult): void {
@@ -491,14 +492,52 @@ export class CompetitionsComponent {
         },
       },
     );
-    ref.afterClosed().subscribe((confirmed) => {
-      if (!confirmed) {
-        return;
-      }
-      const res = this.store.deleteResult(result.id);
-      this.snackBar.open(res.ok ? 'Результат видалено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 2800,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+        void this.handleDeleteResult(result.id);
       });
+  }
+
+  private async handleCreateCompetition(payload: CompetitionPayload): Promise<void> {
+    const res = await this.store.addCompetition(payload);
+    this.snackBar.open(res.ok ? 'Змагання додано.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleUpdateCompetition(
+    competitionId: string,
+    payload: CompetitionPayload,
+  ): Promise<void> {
+    const res = await this.store.updateCompetition(competitionId, payload);
+    this.snackBar.open(res.ok ? 'Змагання оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleAddResult(payload: ResultPayload): Promise<void> {
+    const res = await this.store.addResult(payload);
+    this.snackBar.open(res.ok ? 'Результат додано.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleUpdateResult(resultId: string, payload: ResultPayload): Promise<void> {
+    const res = await this.store.updateResult(resultId, payload);
+    this.snackBar.open(res.ok ? 'Результат оновлено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleDeleteResult(resultId: string): Promise<void> {
+    const res = await this.store.deleteResult(resultId);
+    this.snackBar.open(res.ok ? 'Результат видалено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 2800,
     });
   }
 }

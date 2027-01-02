@@ -740,16 +740,7 @@ export class AttendanceJournalComponent {
     if (!group) {
       return;
     }
-    const res = this.store.toggleAttendanceCell(
-      group.id,
-      this.selectedMonth(),
-      slot,
-      athleteId,
-      checked,
-    );
-    if (!res.ok) {
-      this.snackBar.open(res.error ?? 'Помилка збереження.', 'OK', { duration: 3000 });
-    }
+    void this.handleToggleCell(group.id, athleteId, slot, checked);
   }
 
   protected onToggleColumn(slot: number): void {
@@ -760,15 +751,7 @@ export class AttendanceJournalComponent {
     const visibleIds = this.matrixRows().map((row) => row.athleteId);
     const allChecked =
       visibleIds.length > 0 && visibleIds.every((athleteId) => this.isPresent(athleteId, slot));
-    const res = this.store.toggleAttendanceColumn(
-      group.id,
-      this.selectedMonth(),
-      slot,
-      !allChecked,
-    );
-    if (!res.ok) {
-      this.snackBar.open(res.error ?? 'Помилка збереження.', 'OK', { duration: 3000 });
-    }
+    void this.handleToggleColumn(group.id, slot, !allChecked);
   }
 
   protected onAmountChange(athleteId: string, event: Event): void {
@@ -779,8 +762,50 @@ export class AttendanceJournalComponent {
     }
     const raw = target.value.trim();
     const amount = raw === '' ? null : Number(raw);
-    const res = this.store.setMonthlyAthleteAmount(
-      group.id,
+    void this.handleAmountChange(group.id, athleteId, amount);
+  }
+
+  private async handleToggleCell(
+    groupId: string,
+    athleteId: string,
+    slot: number,
+    checked: boolean,
+  ): Promise<void> {
+    const res = await this.store.toggleAttendanceCell(
+      groupId,
+      this.selectedMonth(),
+      slot,
+      athleteId,
+      checked,
+    );
+    if (!res.ok) {
+      this.snackBar.open(res.error ?? 'Помилка збереження.', 'OK', { duration: 3000 });
+    }
+  }
+
+  private async handleToggleColumn(
+    groupId: string,
+    slot: number,
+    selectAll: boolean,
+  ): Promise<void> {
+    const res = await this.store.toggleAttendanceColumn(
+      groupId,
+      this.selectedMonth(),
+      slot,
+      selectAll,
+    );
+    if (!res.ok) {
+      this.snackBar.open(res.error ?? 'Помилка збереження.', 'OK', { duration: 3000 });
+    }
+  }
+
+  private async handleAmountChange(
+    groupId: string,
+    athleteId: string,
+    amount: number | null,
+  ): Promise<void> {
+    const res = await this.store.setMonthlyAthleteAmount(
+      groupId,
       this.selectedMonth(),
       athleteId,
       amount,

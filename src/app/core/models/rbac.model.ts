@@ -102,19 +102,12 @@ export interface RoleModel {
 export interface UserAccount {
   readonly id: string;
   readonly email: string;
-  readonly password: string;
   readonly name: string;
   readonly title: string;
   readonly isHeadAdmin: boolean;
   readonly coachId: string | null;
   readonly roleModelId: string | null;
   readonly active: boolean;
-}
-
-export interface RbacState {
-  readonly version: number;
-  readonly roleModels: readonly RoleModel[];
-  readonly userAccounts: readonly UserAccount[];
 }
 
 export interface CrmModuleMeta {

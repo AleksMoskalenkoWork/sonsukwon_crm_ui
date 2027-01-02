@@ -4,8 +4,15 @@ import { vi } from 'vitest';
 
 import { App } from './app';
 import { routes } from './app.routes';
+import {
+  createCoachDefaultPermissions,
+  createSeniorCoachPermissions,
+} from './core/models/rbac.model';
 import { AuthService } from './core/services/auth.service';
-import { DEFAULT_COACH_ROLE_MODEL_ID } from './core/services/rbac-store.service';
+import {
+  DEFAULT_COACH_ROLE_MODEL_ID,
+  SENIOR_COACH_ROLE_MODEL_ID,
+} from './core/services/rbac-store.service';
 import { SupabaseService } from './core/services/supabase.service';
 
 interface MockProfileRow {
@@ -19,6 +26,23 @@ interface MockProfileRow {
   readonly active: boolean;
 }
 
+const DEFAULT_ROLE_ROWS = [
+  {
+    id: DEFAULT_COACH_ROLE_MODEL_ID,
+    name: 'Тренер (базовий)',
+    description: 'Базова роль тренера',
+    system_default: true,
+    permissions: createCoachDefaultPermissions(),
+  },
+  {
+    id: SENIOR_COACH_ROLE_MODEL_ID,
+    name: 'Старший тренер',
+    description: 'Розширена роль тренера',
+    system_default: false,
+    permissions: createSeniorCoachPermissions(),
+  },
+];
+
 function requireHtmlElement(el: unknown): HTMLElement {
   if (!(el instanceof HTMLElement)) {
     throw new Error('Expected nativeElement to be an HTMLElement.');
@@ -31,7 +55,6 @@ describe('App', () => {
   let userId: string | null;
 
   beforeEach(async () => {
-    localStorage.clear();
     profileRow = null;
     userId = null;
 
@@ -40,17 +63,31 @@ describe('App', () => {
         auth: {
           onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
         },
-        from: vi.fn((table: string) => ({
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              maybeSingle: vi.fn(async () => ({
-                data: table === 'user_profiles' ? profileRow : null,
-                error: null,
-              })),
-            })),
-            order: vi.fn(async () => ({ data: [], error: null })),
-          })),
-        })),
+        from: vi.fn((table: string) => {
+          const getRows = () => {
+            if (table === 'role_models') {
+              return DEFAULT_ROLE_ROWS;
+            }
+            if (table === 'user_profiles') {
+              return profileRow ? [profileRow] : [];
+            }
+            return [];
+          };
+          const queryPromise = Promise.resolve({ data: getRows(), error: null });
+          return {
+            select: vi.fn(() =>
+              Object.assign(queryPromise, {
+                eq: vi.fn(() => ({
+                  maybeSingle: vi.fn(async () => ({
+                    data: table === 'user_profiles' ? profileRow : null,
+                    error: null,
+                  })),
+                })),
+                order: vi.fn(async () => ({ data: getRows(), error: null })),
+              }),
+            ),
+          };
+        }),
       },
       getSession: vi.fn(async () => ({
         data: { session: userId ? { user: { id: userId } } : null },

@@ -437,7 +437,15 @@ export class SeasonBestComponent {
   );
 
   protected toggleApproval(athleteId: string, athleteName: string, approved: boolean): void {
-    const res = this.store.setSeasonRatingApproval(
+    void this.handleToggleApproval(athleteId, athleteName, approved);
+  }
+
+  private async handleToggleApproval(
+    athleteId: string,
+    athleteName: string,
+    approved: boolean,
+  ): Promise<void> {
+    const res = await this.store.setSeasonRatingApproval(
       this.store.selectedSeason(),
       athleteId,
       approved,

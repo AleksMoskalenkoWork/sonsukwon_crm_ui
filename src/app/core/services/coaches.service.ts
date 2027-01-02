@@ -227,6 +227,13 @@ export class CoachesService {
       const { error } = await this.supabase.client.from('coaches').delete().eq('id', coachId);
 
       if (error) {
+        if (error.code === '23503') {
+          return {
+            ok: false,
+            error:
+              'Неможливо видалити тренера, за яким закріплені спортсмени. Спочатку переведіть спортсменів до іншого тренера.',
+          };
+        }
         return { ok: false, error: error.message };
       }
 

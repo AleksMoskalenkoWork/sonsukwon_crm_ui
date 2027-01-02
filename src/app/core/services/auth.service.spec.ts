@@ -2,6 +2,11 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Athlete, TrainingGroup } from '../models/crm.models';
+import {
+  createCoachDefaultPermissions,
+  createSeniorCoachPermissions,
+  RoleModulePermissions,
+} from '../models/rbac.model';
 import { formatIsoMonthLocal, shiftIsoMonth } from '../utils/attendance.util';
 import { AuthService } from './auth.service';
 import {
@@ -22,10 +27,19 @@ interface MockProfileRow {
   readonly active: boolean;
 }
 
+interface MockRoleRow {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly system_default: boolean;
+  readonly permissions: RoleModulePermissions;
+}
+
 describe('AuthService', () => {
   let auth: AuthService;
   let rbacStore: RbacStoreService;
   let currentProfileRow: MockProfileRow | null;
+  let roleRows: MockRoleRow[];
   let signInResult: { data: { user: { id: string } | null }; error: Error | null };
   let signOutMock: ReturnType<typeof vi.fn>;
   let updateUserMock: ReturnType<typeof vi.fn>;
@@ -41,23 +55,62 @@ describe('AuthService', () => {
           },
         ),
       },
-      from: vi.fn(() => ({
+      from: vi.fn((table: string) => ({
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
-            maybeSingle: vi.fn(async () => ({ data: currentProfileRow, error: null })),
+            maybeSingle: vi.fn(async () => ({
+              data: table === 'user_profiles' ? currentProfileRow : null,
+              error: null,
+            })),
+          })),
+          order: vi.fn(async () => ({
+            data:
+              table === 'role_models'
+                ? [...roleRows]
+                : table === 'user_profiles' && currentProfileRow
+                  ? [currentProfileRow]
+                  : [],
+            error: null,
           })),
         })),
-        update: vi.fn((payload: { full_name: string; title: string }) => ({
-          eq: vi.fn(() => ({
+        update: vi.fn((payload: Record<string, unknown>) => ({
+          eq: vi.fn((_col: string, id: string) => ({
             select: vi.fn(() => ({
               single: vi.fn(async () => {
+                if (table === 'role_models') {
+                  const idx = roleRows.findIndex((r) => r.id === id);
+                  if (idx === -1) {
+                    return { data: null, error: { message: 'Role model not found' } };
+                  }
+                  const updated: MockRoleRow = {
+                    ...roleRows[idx]!,
+                    name:
+                      typeof payload['name'] === 'string' ? payload['name'] : roleRows[idx]!.name,
+                    description:
+                      typeof payload['description'] === 'string'
+                        ? payload['description']
+                        : roleRows[idx]!.description,
+                    permissions:
+                      payload['permissions'] !== undefined
+                        ? (payload['permissions'] as RoleModulePermissions)
+                        : roleRows[idx]!.permissions,
+                  };
+                  roleRows[idx] = updated;
+                  return { data: updated, error: null };
+                }
                 if (!currentProfileRow) {
                   return { data: null, error: { message: 'Profile not found' } };
                 }
                 currentProfileRow = {
                   ...currentProfileRow,
-                  full_name: payload.full_name,
-                  title: payload.title,
+                  full_name:
+                    typeof payload['full_name'] === 'string'
+                      ? payload['full_name']
+                      : currentProfileRow.full_name,
+                  title:
+                    typeof payload['title'] === 'string'
+                      ? payload['title']
+                      : currentProfileRow.title,
                 };
                 return { data: currentProfileRow, error: null };
               }),
@@ -73,8 +126,23 @@ describe('AuthService', () => {
   });
 
   beforeEach(() => {
-    localStorage.clear();
     currentProfileRow = null;
+    roleRows = [
+      {
+        id: DEFAULT_COACH_ROLE_MODEL_ID,
+        name: 'Тренер (базовий)',
+        description: 'Базова роль',
+        system_default: true,
+        permissions: createCoachDefaultPermissions(),
+      },
+      {
+        id: SENIOR_COACH_ROLE_MODEL_ID,
+        name: 'Старший тренер',
+        description: 'Старший тренер',
+        system_default: false,
+        permissions: createSeniorCoachPermissions(),
+      },
+    ];
     signInResult = { data: { user: null }, error: new Error('Invalid login') };
     signOutMock = vi.fn(async () => ({ error: null }));
     updateUserMock = vi.fn(async () => ({ data: { user: { id: 'admin-uuid' } }, error: null }));
@@ -172,7 +240,7 @@ describe('AuthService', () => {
     expect(signOutMock).toHaveBeenCalledTimes(1);
   });
 
-  it('clears session and revokes permissions on logout', async () => {
+  it('clears session, RBAC store, and revokes permissions on logout', async () => {
     currentProfileRow = {
       id: 'admin-uuid',
       email: 'admin@sonsukwon.ua',
@@ -186,13 +254,14 @@ describe('AuthService', () => {
     signInResult = { data: { user: { id: 'admin-uuid' } }, error: null };
     await auth.login('admin@sonsukwon.ua', 'test-password');
     expect(auth.isAuthenticated()).toBe(true);
+    expect(rbacStore.roleModels().length).toBe(2);
 
     await auth.logout();
     expect(auth.isAuthenticated()).toBe(false);
     expect(auth.currentUser()).toBeNull();
+    expect(rbacStore.roleModels()).toEqual([]);
     expect(signOutMock).toHaveBeenCalled();
 
-    // Also clears on SIGNED_OUT event
     authChangeCb?.('SIGNED_OUT', null);
     expect(auth.isAuthenticated()).toBe(false);
   });
@@ -248,17 +317,17 @@ describe('AuthService', () => {
     expect(auth.canMarkAttendanceForGroup(ownGroup, prevMonth)).toBe(false);
     expect(auth.canEditAttendanceAmounts(ownGroup, currentMonth)).toBe(false);
 
-    // Updating role model to senior coach updates access reactively
     const defaultModel = rbacStore.getRoleModelById(DEFAULT_COACH_ROLE_MODEL_ID);
     const seniorModel = rbacStore.getRoleModelById(SENIOR_COACH_ROLE_MODEL_ID);
     if (!defaultModel || !seniorModel) {
       throw new Error('Default role models must exist.');
     }
-    rbacStore.updateRoleModel(defaultModel.id, {
+    const updRes = await rbacStore.updateRoleModel(defaultModel.id, {
       name: defaultModel.name,
       description: defaultModel.description,
       permissions: seniorModel.permissions,
     });
+    expect(updRes.ok).toBe(true);
     expect(auth.canViewAttendanceReport()).toBe(true);
     expect(auth.isAttendanceRestrictedToCurrentMonth()).toBe(false);
   });

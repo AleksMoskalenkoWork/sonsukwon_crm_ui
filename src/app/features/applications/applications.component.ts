@@ -1,6 +1,14 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -213,6 +221,7 @@ import { ApplicationDialogComponent, ApplicationDialogData } from './application
   `,
 })
 export class ApplicationsComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -292,24 +301,19 @@ export class ApplicationsComponent {
       data: { defaultCompetitionId: this.competitionId() ?? null },
       maxWidth: '580px',
     });
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.submitApplication(payload);
-      this.snackBar.open(res.ok ? 'Заявку успішно подано.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleSubmitApplication(payload);
       });
-    });
   }
 
   protected setStatus(application: TournamentApplication, status: ApplicationStatus): void {
-    const res = this.store.updateApplicationStatus(application.id, status);
-    this.snackBar.open(
-      res.ok ? `Статус змінено: ${getApplicationStatusLabel(status)}.` : (res.error ?? 'Помилка.'),
-      'OK',
-      { duration: 2800 },
-    );
+    void this.handleSetStatus(application, status);
   }
 
   protected resetFilters(): void {
@@ -328,14 +332,40 @@ export class ApplicationsComponent {
         },
       },
     );
-    ref.afterClosed().subscribe((confirmed) => {
-      if (!confirmed) {
-        return;
-      }
-      const res = this.store.withdrawApplication(application.id);
-      this.snackBar.open(res.ok ? 'Заявку відкликано.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 2800,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+        void this.handleWithdrawApplication(application.id);
       });
+  }
+
+  private async handleSubmitApplication(payload: ApplicationPayload): Promise<void> {
+    const res = await this.store.submitApplication(payload);
+    this.snackBar.open(res.ok ? 'Заявку успішно подано.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleSetStatus(
+    application: TournamentApplication,
+    status: ApplicationStatus,
+  ): Promise<void> {
+    const res = await this.store.updateApplicationStatus(application.id, status);
+    this.snackBar.open(
+      res.ok ? `Статус змінено: ${getApplicationStatusLabel(status)}.` : (res.error ?? 'Помилка.'),
+      'OK',
+      { duration: 2800 },
+    );
+  }
+
+  private async handleWithdrawApplication(applicationId: string): Promise<void> {
+    const res = await this.store.withdrawApplication(applicationId);
+    this.snackBar.open(res.ok ? 'Заявку відкликано.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 2800,
     });
   }
 }

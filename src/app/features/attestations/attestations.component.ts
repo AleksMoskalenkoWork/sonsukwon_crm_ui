@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -257,6 +258,7 @@ import { AttestationSessionDialogComponent } from './attestation-session-dialog.
   `,
 })
 export class AttestationsComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -299,15 +301,15 @@ export class AttestationsComponent {
       undefined,
       AttestationSessionPayload
     >(AttestationSessionDialogComponent, { maxWidth: '540px' });
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.addAttestationSession(payload);
-      this.snackBar.open(res.ok ? 'Сесію атестації створено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleNewSession(payload);
       });
-    });
   }
 
   protected openAddCandidate(sessionId: string): void {
@@ -316,24 +318,19 @@ export class AttestationsComponent {
       CandidateDialogData,
       CandidateDialogResult
     >(AttestationCandidateDialogComponent, { data: { sessionId }, maxWidth: '560px' });
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.addAttestationCandidate(sessionId, payload.athleteId, payload.notes);
-      this.snackBar.open(res.ok ? 'Кандидата додано.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 3000,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleAddCandidate(sessionId, payload.athleteId, payload.notes);
       });
-    });
   }
 
   protected setOutcome(cand: AttestationCandidate, outcome: AttestationOutcome): void {
-    const res = this.store.setAttestationOutcome(cand.id, outcome);
-    const msg =
-      outcome === 'passed'
-        ? 'Атестацію складено! Пояс спортсмена автоматично підвищено.'
-        : 'Результат атестації оновлено.';
-    this.snackBar.open(res.ok ? msg : (res.error ?? 'Помилка.'), 'OK', { duration: 3500 });
+    void this.handleSetOutcome(cand.id, outcome);
   }
 
   protected removeCandidate(cand: AttestationCandidate): void {
@@ -348,20 +345,61 @@ export class AttestationsComponent {
         },
       },
     );
-    ref.afterClosed().subscribe((confirmed) => {
-      if (!confirmed) {
-        return;
-      }
-      const res = this.store.removeAttestationCandidate(cand.id);
-      this.snackBar.open(res.ok ? 'Кандидата видалено.' : (res.error ?? 'Помилка.'), 'OK', {
-        duration: 2800,
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+        void this.handleRemoveCandidate(cand.id);
       });
-    });
   }
 
   protected toggleSessionStatus(session: AttestationSession): void {
     const next = session.status === 'scheduled' ? 'completed' : 'scheduled';
-    const res = this.store.updateAttestationSessionStatus(session.id, next);
+    void this.handleToggleSessionStatus(session.id, next);
+  }
+
+  private async handleNewSession(payload: AttestationSessionPayload): Promise<void> {
+    const res = await this.store.addAttestationSession(payload);
+    this.snackBar.open(res.ok ? 'Сесію атестації створено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleAddCandidate(
+    sessionId: string,
+    athleteId: string,
+    notes: string,
+  ): Promise<void> {
+    const res = await this.store.addAttestationCandidate(sessionId, athleteId, notes);
+    this.snackBar.open(res.ok ? 'Кандидата додано.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 3000,
+    });
+  }
+
+  private async handleSetOutcome(candidateId: string, outcome: AttestationOutcome): Promise<void> {
+    const res = await this.store.setAttestationOutcome(candidateId, outcome);
+    const msg =
+      outcome === 'passed'
+        ? 'Атестацію складено! Пояс спортсмена автоматично підвищено.'
+        : 'Результат атестації оновлено.';
+    this.snackBar.open(res.ok ? msg : (res.error ?? 'Помилка.'), 'OK', { duration: 3500 });
+  }
+
+  private async handleRemoveCandidate(candidateId: string): Promise<void> {
+    const res = await this.store.removeAttestationCandidate(candidateId);
+    this.snackBar.open(res.ok ? 'Кандидата видалено.' : (res.error ?? 'Помилка.'), 'OK', {
+      duration: 2800,
+    });
+  }
+
+  private async handleToggleSessionStatus(
+    sessionId: string,
+    next: AttestationSession['status'],
+  ): Promise<void> {
+    const res = await this.store.updateAttestationSessionStatus(sessionId, next);
     this.snackBar.open(
       res.ok ? `Статус атестації: ${getAttestationStatusLabel(next)}.` : (res.error ?? 'Помилка.'),
       'OK',

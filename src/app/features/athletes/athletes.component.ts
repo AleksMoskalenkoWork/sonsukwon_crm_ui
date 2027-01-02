@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -294,6 +294,7 @@ import { AthleteDialogComponent, AthleteDialogData } from './athlete-dialog.comp
   `,
 })
 export class AthletesComponent {
+  private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -408,17 +409,15 @@ export class AthletesComponent {
       AthleteDialogComponent,
       { data: { athlete: null }, maxWidth: '580px' },
     );
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.addAthlete(payload);
-      this.snackBar.open(
-        res.ok ? 'Спортсмена успішно додано.' : (res.error ?? 'Помилка збереження.'),
-        'OK',
-        { duration: 3000 },
-      );
-    });
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleCreateAthlete(payload);
+      });
   }
 
   protected openEditDialog(athlete: Athlete): void {
@@ -426,17 +425,15 @@ export class AthletesComponent {
       AthleteDialogComponent,
       { data: { athlete }, maxWidth: '580px' },
     );
-    ref.afterClosed().subscribe((payload) => {
-      if (!payload) {
-        return;
-      }
-      const res = this.store.updateAthlete(athlete.id, payload);
-      this.snackBar.open(
-        res.ok ? 'Профіль спортсмена оновлено.' : (res.error ?? 'Помилка оновлення.'),
-        'OK',
-        { duration: 3000 },
-      );
-    });
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((payload) => {
+        if (!payload) {
+          return;
+        }
+        void this.handleUpdateAthlete(athlete.id, payload);
+      });
   }
 
   protected deleteAthlete(athlete: Athlete): void {
@@ -451,16 +448,41 @@ export class AthletesComponent {
         },
       },
     );
-    ref.afterClosed().subscribe((confirmed) => {
-      if (!confirmed) {
-        return;
-      }
-      const res = this.store.deleteAthlete(athlete.id);
-      this.snackBar.open(
-        res.ok ? `Спортсмена ${athlete.fullName} видалено.` : (res.error ?? 'Помилка видалення.'),
-        'OK',
-        { duration: 3000 },
-      );
-    });
+    ref
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (!confirmed) {
+          return;
+        }
+        void this.handleDeleteAthlete(athlete);
+      });
+  }
+
+  private async handleCreateAthlete(payload: AthletePayload): Promise<void> {
+    const res = await this.store.addAthlete(payload);
+    this.snackBar.open(
+      res.ok ? 'Спортсмена успішно додано.' : (res.error ?? 'Помилка збереження.'),
+      'OK',
+      { duration: 3000 },
+    );
+  }
+
+  private async handleUpdateAthlete(athleteId: string, payload: AthletePayload): Promise<void> {
+    const res = await this.store.updateAthlete(athleteId, payload);
+    this.snackBar.open(
+      res.ok ? 'Профіль спортсмена оновлено.' : (res.error ?? 'Помилка оновлення.'),
+      'OK',
+      { duration: 3000 },
+    );
+  }
+
+  private async handleDeleteAthlete(athlete: Athlete): Promise<void> {
+    const res = await this.store.deleteAthlete(athlete.id);
+    this.snackBar.open(
+      res.ok ? `Спортсмена ${athlete.fullName} видалено.` : (res.error ?? 'Помилка видалення.'),
+      'OK',
+      { duration: 3000 },
+    );
   }
 }
